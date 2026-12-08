@@ -4,11 +4,16 @@ Kullanıcıyla adım adım konuşularak kararlaştırılan kurallar (10.11.2026)
 
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
-- **Sadece istek formları yüklenir.** Sipariş listesi yükleme, Rapor (form ile sipariş karşılaştırması), düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**. Kullanıcı siparişi birleşik listeye bakarak açar.
+- **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.
+- **LEO siparişi kontrolü** (09.12.2026, kullanıcı isteği): LEO'dan alınan sipariş çıktısı (Excel; sütunlar Kod | Ürün ismi | Adet, bölüm ve birim yok) açık kayda yüklenir. Kontrol sekmesi malzeme malzeme karşılaştırır: siparişteki adet ↔ formlardaki toplam (bölüm bölüm dökümüyle). Durumlar: Doğru, N fazla, N eksik, Siparişte yok (formda var), Formda yok (siparişte var), Birim kontrol (formlarda birimler karışık; LEO'da birim yok). Sorunlu / Doğru / Tümü seçici, sekmede sorunlu sayısı rozeti.
+  - LEO'daki ad formdakiyle birebir aynı olmayabilir: aynı benzerlik soruları ("Bunlar aynı malzeme mi?") LEO adları için de sorulur, cevaplar hatırlanır. İki LEO adı birbiriyle eşleştirilmez (LEO'da her ad ayrı ürün).
+  - LEO'daki ad resmi ad: eşleşen malzeme listede LEO adıyla görünür (kullanıcı kendisi ad seçmediyse).
+  - Sayı kuralı: sayılar **çelişirse** (1 kg / 5 kg) sorulmaz; bir adın sayıları ötekinde de varsa ("A4" / "A4 80 GR") sorulabilir.
+- **Geçmiş** (09.12.2026, kullanıcı isteği; önceki "karşılaştırma geçmişi saklanmaz" kararının yerine): her form yüklemesi tarihiyle telefonda saklanır (`siparis-kontrol-gecmis-v1`), LEO siparişi aynı kayda eklenir. İstek formları sekmesinde Geçmiş listesi (ay adı, tarih, dosya, LEO siparişi ✓): dokununca açılır, Sil ile silinir (geri alınamaz). Formlarda "Kapat" kaydı silmez. Safari verileri silinirse geçmiş de gider.
 - **Birleşik liste formlardan, malzeme adına göre** yapılır; kodlara bakılmaz.
   - Büyük-küçük harf, boşluk, noktalama ve Türkçe harf farkı olan adlar kendiliğinden aynı sayılır ("Çaykur çay 1kg" = "ÇAYKUR ÇAY 1 KG").
   - Benzeyen adlar için "Bunlar aynı malzeme mi?" sorulur (A yolu, kullanıcı seçti). Aynı olanlar işaretli bırakılır, olmayanların işareti kaldırılır. Cevaplar hatırlanır; gelecek ay aynı adlar sorulmaz. "Sonra sor" sadece o yüklemede geçerli.
-  - Güvenlik: addaki sayılar farklıysa (1 kg / 5 kg) asla sorulmaz ve birleşmez. Ana kelime/marka ortak değilse (Pril / Fairy, Lipton / Çaykur) sorulmaz. Benzerlik eşiği `ESIK` (logic.js).
+  - Güvenlik: addaki sayılar çelişiyorsa (1 kg / 5 kg) asla sorulmaz ve birleşmez. Ana kelime/marka ortak değilse (Pril / Fairy, Lipton / Çaykur) sorulmaz. Benzerlik eşiği `ESIK` (logic.js).
   - LEO'dan malzeme listesi çıkarmak mümkün değil (çok büyük); bu yol seçilmedi.
 - Satıra dokununca: bölümler ve miktarları, aynı sayılan yazılışlar ("Ayır" ile ayrılır ve bir daha birleştirilmez), listede görünen ad (değiştirilebilir, hatırlanır; en iyisi LEO'daki ad). Görünen ad seçilmemişse en çok yazılan ad.
 - Aynı malzeme farklı birimlerle istenmişse birimler **toplanmaz**, ayrı yazılır ("12 AD + 2 KOLİ") ve ⚠ Birimler karışık uyarısı çıkar.

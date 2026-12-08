@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.7 · 09.12.2026';
+  const SURUM = '0.8 · 09.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -27,19 +27,40 @@
 
   // ---------- Oturum durumu ----------
   // sonra: "Sonra" denilen sorular (sadece bu oturumda, hatırlanmaz).
-  const D = { form: null, formDosya: '', durum: { sonra: {} }, G: [], Q: [], L: null, ara: '', yukleniyor: false, ayarSayfa: null };
+  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', yukleniyor: '', ayarSayfa: null };
+
+  // ---------- Geçmiş ----------
+  // Her form yüklemesi tarihiyle telefonda saklanır (kullanıcı isteği, 09.12.2026); LEO siparişi aynı kayda eklenir.
+  const GECMIS = 'siparis-kontrol-gecmis-v1';
+  function gecmis() { try { return JSON.parse(localStorage.getItem(GECMIS) || '[]'); } catch (e) { return []; } }
+  function gecmisYaz(L) { try { localStorage.setItem(GECMIS, JSON.stringify(L)); return true; } catch (e) { toast('Telefonda yer kalmadı; bu yükleme geçmişe kaydedilemedi. Eski ayları silebilirsin.'); return false; } }
+  function kayitKaydet() {
+    if (!D.kayitId) return;
+    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, sipDosya: D.sipDosya, sip: D.sip };
+    const i = L.findIndex(x => x.id === D.kayitId);
+    if (i >= 0) L[i] = k; else L.unshift(k);
+    gecmisYaz(L);
+  }
+  function kayitAc(id) {
+    const k = gecmis().find(x => x.id === id); if (!k) return;
+    Object.assign(D, { form: k.form, formDosya: k.formDosya, sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '' });
+    hesapla(); toast(zamanYaz(k.zaman) + ' kaydı açıldı.');
+  }
+  const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const zamanYaz = z => { const d = new Date(z), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+  const ayYaz = z => { const d = new Date(z); return AYLAR[d.getMonth()] + ' ' + d.getFullYear(); };
 
   function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.z); toast.z = setTimeout(() => t.classList.remove('on'), 2600); }
 
   // ---------- Gezinme ----------
-  const T = [0, 1, 2].map(i => $('t' + i));
+  const T = [0, 1, 2, 3].map(i => $('t' + i));
   function sekme(i) {
     ayarGeri(true); sayfaKapat();
     T.forEach((t, j) => t.className = 'scr' + (j === i ? '' : ' off'));
     document.querySelectorAll('#tb button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
   }
-  function ayarIleri() { T[2].className = 'scr pl'; $('d2').className = 'scr'; $('d2').scrollTop = 0; }
-  function ayarGeri(sessiz) { D.ayarSayfa = null; $('d2').className = 'scr pr'; if (!sessiz) T[2].className = 'scr'; }
+  function ayarIleri() { T[3].className = 'scr pl'; $('d3').className = 'scr'; $('d3').scrollTop = 0; }
+  function ayarGeri(sessiz) { D.ayarSayfa = null; $('d3').className = 'scr pr'; if (!sessiz) T[3].className = 'scr'; }
   document.querySelectorAll('#tb button').forEach(b => b.onclick = () => sekme(+b.dataset.i));
   function sayfaAc(html) { $('st').innerHTML = '<div class="gb"></div>' + html; $('st').scrollTop = 0; $('ov').classList.add('on'); $('st').classList.add('on'); }
   function sayfaKapat() { $('ov').classList.remove('on'); $('st').classList.remove('on'); }
@@ -55,30 +76,39 @@
       return satirlar;
     });
   }
-  $('fForm').onchange = e => dosyaAl(e.target);
-  function dosyaAl(inp) {
+  $('fForm').onchange = e => dosyaAl(e.target, 'form');
+  $('fSip').onchange = e => dosyaAl(e.target, 'sip');
+  function dosyaAl(inp, tur) {
     const f = inp.files[0]; inp.value = '';
     if (!f) return;
-    D.yukleniyor = true; ciz0();
+    D.yukleniyor = tur; ciz0();
     tabloOku(f).then(rows => {
+      if (tur === 'sip') return sipKoy(SK.siparisOku(rows), f.name);
       const x = SK.formlariOku(rows);
       if (!x.length) throw new Error('Bu dosyada istek formu bulunamadı. "Malzeme Numarası" ve "Miktar" başlıklı tablo arandı.');
       formKoy(x, f.name);
-    }).catch(err => toast(err.message || 'Dosya okunamadı.')).then(() => { D.yukleniyor = false; ciz0(); });
+    }).catch(err => toast(err.message || 'Dosya okunamadı.')).then(() => { D.yukleniyor = ''; ciz0(); });
   }
+  // Yeni form yüklemesi = geçmişte yeni kayıt.
   function formKoy(formlar, ad) {
-    D.form = formlar; D.formDosya = ad; D.durum = { sonra: {} }; D.ara = '';
-    hesapla();
+    Object.assign(D, { form: formlar, formDosya: ad, sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '' });
+    kayitKaydet(); hesapla();
     setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(1); }, 400);
+  }
+  // LEO siparişi açık olan kayda eklenir.
+  function sipKoy(kalemler, ad) {
+    D.sip = kalemler; D.sipDosya = ad; D.durum = { sonra: {} };
+    kayitKaydet(); hesapla();
+    setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(2); }, 400);
   }
 
   // ---------- Hesap ----------
   function hesapla() {
-    if (D.form) { D.G = SK.gruplar(D.form, ayar); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); }
-    else { D.G = []; D.Q = []; D.L = null; }
+    if (D.form) { D.G = SK.gruplar(D.form, ayar, D.sip); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); D.K = D.sip ? SK.kontrol(D.G, ayar) : null; }
+    else { D.G = []; D.Q = []; D.L = null; D.K = null; }
     cizHepsi();
   }
-  function cizHepsi() { ciz0(); ciz1(); ciz2(); cizAyarDetay(); }
+  function cizHepsi() { ciz0(); ciz1(); ciz2(); ciz3(); cizAyarDetay(); }
 
   // ---------- "Bunlar aynı malzeme mi?" ----------
   const grupOzet = g => {
@@ -88,7 +118,7 @@
   const grupAdlari = g => [...g.anahtarlar.values()].map(esc).join(' <span class="sm">/</span> ');
   function soruGoster() {
     const q = D.Q[0];
-    if (!q) { sayfaKapat(); sekme(1); toast('Sorular bitti. Birleşik liste hazır.'); return; }
+    if (!q) { sayfaKapat(); sekme(D.sip ? 2 : 1); toast(D.sip ? 'Sorular bitti. Kontrol hazır.' : 'Sorular bitti. Birleşik liste hazır.'); return; }
     const secili = q.adaylar.map(() => true);
     sayfaAc(`<div style="display:flex;gap:10px;align-items:flex-start;color:var(--oT);margin-bottom:6px">${IC.help}<div><div style="font-weight:600;font-size:17px">Bunlar aynı malzeme mi?</div><div class="sm" style="margin-top:4px">Aynı olanları işaretli bırak, farklı olanların işaretini kaldır. Cevabın hatırlanır, gelecek ay sorulmaz.</div></div></div>
       <div class="sm" style="margin:0 4px 8px">${D.Q.length} soru kaldı</div>
@@ -118,22 +148,41 @@
       q.adaylar.forEach(a => { D.durum.sonra[[q.merkez.kok, a.grup.kok].sort().join('|')] = true; });
       hesapla(); soruGoster();
     };
-    $('qKapat').onclick = () => { sayfaKapat(); sekme(1); };
+    $('qKapat').onclick = () => { sayfaKapat(); sekme(D.sip ? 2 : 1); };
   }
 
-  // ---------- 0: İstek formları ----------
+  // ---------- 0: İstek formları, LEO siparişi, geçmiş ----------
   function ciz0() {
     const bilgi = D.form ? D.form.length + ' form · ' + D.form.reduce((t, f) => t + f.kalemler.length, 0) + ' satır' : '';
+    const yuk = '<div class="cl"><span class="sp"></span><span class="f1">Okunuyor…</span></div>';
+    const dosya = (ad, alt, id, dug) => `<div class="cl"><span style="color:var(--green)">${IC.check}</span><div class="f1">${esc(ad)}<div class="sm">${alt}</div></div><button class="sil" id="${id}">${dug}</button></div>`;
+    const G = gecmis();
     T[0].innerHTML = `<div class="lt" style="color:var(--blue)">Sipariş kontrol</div>
       <div class="shk">İstek formları</div><div class="gr">
-      ${D.yukleniyor ? '<div class="cl"><span class="sp"></span><span class="f1">Okunuyor…</span></div>' : D.formDosya ? `<div class="cl"><span style="color:var(--green)">${IC.check}</span><div class="f1">${esc(D.formDosya)}<div class="sm">${bilgi}</div></div><button class="sil" id="kaldir">Kaldır</button></div>` : ''}
+      ${D.yukleniyor === 'form' ? yuk : D.form ? dosya(D.formDosya, bilgi, 'kapat', 'Kapat') : ''}
       <div class="cl tp xl" id="excelSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
       <div class="cl tp ft" id="fotoSec">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
-      <div class="sm" style="text-align:center;margin-top:18px">${D.form ? (D.Q.length ? '<button class="lb" id="soruAc">' + D.Q.length + ' benzer malzeme sorusu bekliyor</button>' : 'Birleşik liste hazır, Birleşik liste sekmesine bakabilirsin') : 'Formları yükleyince birleşik liste kendiliğinden hazırlanır'}</div>`;
+      <div class="sm" style="text-align:center;margin-top:12px">${D.form ? (D.Q.length ? '<button class="lb" id="soruAc">' + D.Q.length + ' benzer malzeme sorusu bekliyor</button>' : 'Birleşik liste hazır, Birleşik liste sekmesine bakabilirsin') : 'Formları yükleyince birleşik liste kendiliğinden hazırlanır'}</div>
+      <div class="shk">LEO siparişi</div><div class="gr">
+      ${D.yukleniyor === 'sip' ? yuk : D.sip ? dosya(D.sipDosya, D.sip.length + ' satır', 'sipKaldir', 'Kaldır') : ''}
+      <div class="cl tp xl" id="sipSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div></div>
+      <div class="sm" style="margin:8px 16px">Siparişi LEO'da açtıktan sonra çıktısını (Kod · Ürün ismi · Adet) yükle. Kontrol sekmesinde formlarla karşılaştırılır.</div>
+      <div class="sha">Geçmiş (${G.length})</div>
+      <div class="gr">${G.map(k => `<div class="cl tp" data-gc="${k.id}"><div class="f1">${ayYaz(k.zaman)}${k.id === D.kayitId ? ' <span class="ip i-b">Açık</span>' : ''}<div class="sm">${zamanYaz(k.zaman)} · ${esc(k.formDosya)}${k.sip ? ' · LEO siparişi ✓' : ''}</div></div><button class="sil" data-gs="${k.id}">Sil</button></div>`).join('') || '<div class="cl sm">Henüz kayıt yok. Yüklediğin formlar burada tarihiyle saklanır.</div>'}</div>`;
     $('excelSec').onclick = () => $('fForm').click();
     $('fotoSec').onclick = () => $('pForm').click();
+    $('sipSec').onclick = () => { if (!D.form) return toast('Önce istek formlarını yükle ya da geçmişten bir ay aç.'); $('fSip').click(); };
     if ($('soruAc')) $('soruAc').onclick = soruGoster;
-    if ($('kaldir')) $('kaldir').onclick = () => { D.form = null; D.formDosya = ''; D.durum = { sonra: {} }; sayfaKapat(); hesapla(); toast('İstek formları kaldırıldı.'); };
+    if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} } }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
+    if ($('sipKaldir')) $('sipKaldir').onclick = () => { if (!confirm('LEO siparişi bu kayıttan kaldırılsın mı?')) return; D.sip = null; D.sipDosya = ''; kayitKaydet(); hesapla(); toast('LEO siparişi kaldırıldı.'); };
+    T[0].querySelectorAll('[data-gc]').forEach(e => e.addEventListener('click', ev => { if (ev.target.closest('button')) return; kayitAc(+e.dataset.gc); sekme(D.sip ? 2 : 1); }));
+    T[0].querySelectorAll('[data-gs]').forEach(e => e.onclick = () => {
+      const id = +e.dataset.gs, k = gecmis().find(x => x.id === id);
+      if (!k || !confirm(zamanYaz(k.zaman) + ' kaydı silinsin mi? Geri alınamaz.')) return;
+      gecmisYaz(gecmis().filter(x => x.id !== id));
+      if (D.kayitId === id) Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null });
+      hesapla(); toast('Kayıt silindi.');
+    });
   }
 
   // ---------- Fotoğraftan okuma ----------
@@ -293,6 +342,40 @@
     $('mKapat').onclick = sayfaKapat;
   }
 
+  // ---------- 2: Kontrol (LEO siparişi ↔ istek formları) ----------
+  const KD = { DOGRU: ['Doğru', 'g'], FAZLA: ['', 'r'], EKSIK: ['', 'o'], SIPARISTE_YOK: ['Siparişte yok', 'r'], FORMDA_YOK: ['Formda yok', 'r'], BIRIM: ['Birim kontrol', 'p'] };
+  const kEtiket = r => `<span class="ip i-${KD[r.durum][1]}">${r.durum === 'FAZLA' ? r.fark + ' fazla' : r.durum === 'EKSIK' ? -r.fark + ' eksik' : KD[r.durum][0]}</span>`;
+  function ciz2() {
+    const K = D.K;
+    $('bdg2').textContent = K ? K.sorunlu : ''; $('bdg2').hidden = !(K && K.sorunlu);
+    if (!K) { T[2].innerHTML = `<div class="lt">Kontrol</div><div class="bos">${D.form ? 'LEO siparişinin Excel çıktısını İstek formları sekmesinden yükle; burada formlarla karşılaştırılır.' : 'Önce istek formlarını, sonra LEO siparişini yükle.'}</div>`; return; }
+    const dogru = K.satirlar.length - K.sorunlu;
+    const L = K.satirlar.filter(r => D.kfiltre === 2 || (D.kfiltre === 0 ? r.durum !== 'DOGRU' : r.durum === 'DOGRU'));
+    const seg = (i, ad, n, renk) => `<button data-v="${i}" class="${D.kfiltre === i ? 'on' : ''}">${ad} <b style="${renk}">${n}</b></button>`;
+    T[2].innerHTML = `<div class="lt">Kontrol</div>
+      <div class="sm" style="margin:-6px 4px 12px">${esc(D.sipDosya)} · ${D.sip.length} sipariş satırı</div>
+      ${D.Q.length ? `<div class="gr" style="margin-bottom:12px;background:var(--oB)"><button class="cl tp" id="soruAc2" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan LEO'daki ad ile formdaki ad eşleşmez</div></div>${IC.chev}</button></div>` : ''}
+      <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Doğru', dogru, 'background:var(--green);color:#fff')}${seg(2, 'Tümü', K.satirlar.length, 'background:var(--fill2)')}</div>
+      <div class="gr" style="margin-top:12px">${L.map(r => { const i = K.satirlar.indexOf(r); return `<div class="cl tp" data-k="${i}"><div class="f1">${esc(r.ad)}<div class="sm">Sipariş ${r.siparis.length ? r.sToplam : '—'} · Formlar ${r.parcalar.length ? esc(miktarYaz(r)) : '—'}</div></div>${kEtiket(r)}${IC.chev}</div>`; }).join('') || '<div class="cl sm">Bu grupta malzeme yok</div>'}</div>`;
+    T[2].querySelectorAll('.sg button').forEach(b => b.onclick = () => { D.kfiltre = +b.dataset.v; ciz2(); });
+    T[2].querySelectorAll('[data-k]').forEach(e => e.onclick = () => kontrolAc(K.satirlar[+e.dataset.k]));
+    if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
+  }
+  function kontrolAc(r) {
+    const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
+    sayfaAc(`<div style="display:flex;gap:8px;align-items:center">${kEtiket(r)}</div>
+      <div style="font-weight:600;font-size:19px;margin-top:8px">${esc(r.ad)}</div>
+      <div class="sm" style="margin-top:4px">${ACK[r.durum]}</div>
+      <div class="sha" style="margin-left:2px">LEO siparişi</div>
+      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod ? '<div class="sm">Kod ' + esc(x.kod) + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
+      ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
+      <div class="sha" style="margin-left:2px">İstek formları</div>
+      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
+      ${r.parcalar.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${esc(miktarYaz(r))}</span></div>` : ''}</div>
+      <button class="lb" id="kKapat" style="display:block;width:100%;margin-top:20px">Kapat</button>`);
+    $('kKapat').onclick = sayfaKapat;
+  }
+
   // ---------- Mail ile gönderme ----------
   const tarih = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear(); };
   const dosyaAdi = () => 'Birlesik_Liste_' + tarih() + '.xlsx';
@@ -338,15 +421,15 @@
   const sayi = t => t === 'ayni' ? ayniGruplar().length : Object.keys(ayar.ayri).length;
   function ayarDegisti() { ayarKaydet(); hesapla(); }
 
-  function ciz2() {
-    T[2].innerHTML = `<div class="lt">Ayarlar</div>
+  function ciz3() {
+    T[3].innerHTML = `<div class="lt">Ayarlar</div>
       <div class="sha">Hatırlananlar</div>
       <div class="gr">${Object.keys(AYAR).map(t => `<div class="cl tp" data-ay="${t}" style="font-size:18px"><span class="f1">${AYAR[t].ad}</span><span class="sm" style="font-size:16px">${sayi(t)}</span>${IC.chev}</div>`).join('')}</div>
       <div class="sha">Sıfırlama</div>
       <div class="gr"><button class="cl tp" id="sifirla" style="width:100%;color:var(--red);justify-content:center;font-size:17px">Başlangıç ayarlarına dön</button></div>
       <div class="sm" style="margin:8px 16px">Aynı ve ayrı sayılan malzemeler ile seçtiğin adlar silinir; sorular baştan sorulur.</div>
       <div class="sm" style="text-align:center;margin:24px 0 8px">Sürüm ${SURUM}</div>`;
-    T[2].querySelectorAll('[data-ay]').forEach(e => e.onclick = () => { D.ayarSayfa = e.dataset.ay; cizAyarDetay(); ayarIleri(); });
+    T[3].querySelectorAll('[data-ay]').forEach(e => e.onclick = () => { D.ayarSayfa = e.dataset.ay; cizAyarDetay(); ayarIleri(); });
     $('sifirla').onclick = () => {
       if (!confirm('Hatırlanan bütün malzeme eşleşmeleri silinsin mi?')) return;
       ayar = SK.varsayilanAyar(); D.durum = { sonra: {} }; ayarDegisti(); toast('Başlangıç ayarlarına dönüldü.');
@@ -363,12 +446,12 @@
       const P = Object.keys(ayar.ayri); n = P.length;
       govde = '<div class="gr">' + (P.map(p => { const [a, b] = p.split('|'); return `<div class="cl" style="font-size:15px"><div class="f1">${esc(adOku(a))}<div class="sm">≠ ${esc(adOku(b))}</div></div><button class="sil" data-p="${esc(p)}">Sil</button></div>`; }).join('') || '<div class="cl sm">Henüz yok.</div>') + '</div>';
     }
-    $('d2').innerHTML = `<div class="nb"><button class="bk" id="ayGeri"><span style="font-size:28px;line-height:20px">&#x2039;</span>Ayarlar</button>${AYAR[t].ad}</div>
+    $('d3').innerHTML = `<div class="nb"><button class="bk" id="ayGeri"><span style="font-size:28px;line-height:20px">&#x2039;</span>Ayarlar</button>${AYAR[t].ad}</div>
       <div class="sm" style="margin:8px 4px 0">${AYAR[t].aciklama}</div>
       <div class="sha">${AYAR[t].ad} (${n})</div>${govde}`;
-    $('ayGeri').onclick = () => { ayarGeri(); ciz2(); };
-    $('d2').querySelectorAll('[data-k]').forEach(e => e.onclick = () => { if (confirm('"' + adOku(e.dataset.k) + '" bu gruptan ayrılsın mı?')) { SK.ayir(ayar, e.dataset.k, false); ayarDegisti(); toast('Silindi.'); } });
-    $('d2').querySelectorAll('[data-p]').forEach(e => e.onclick = () => { if (confirm('Bu çift silinsin mi? Yeniden sorulabilir.')) { delete ayar.ayri[e.dataset.p]; ayarDegisti(); toast('Silindi.'); } });
+    $('ayGeri').onclick = () => { ayarGeri(); ciz3(); };
+    $('d3').querySelectorAll('[data-k]').forEach(e => e.onclick = () => { if (confirm('"' + adOku(e.dataset.k) + '" bu gruptan ayrılsın mı?')) { SK.ayir(ayar, e.dataset.k, false); ayarDegisti(); toast('Silindi.'); } });
+    $('d3').querySelectorAll('[data-p]').forEach(e => e.onclick = () => { if (confirm('Bu çift silinsin mi? Yeniden sorulabilir.')) { delete ayar.ayri[e.dataset.p]; ayarDegisti(); toast('Silindi.'); } });
   }
 
   cizHepsi();

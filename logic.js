@@ -96,15 +96,18 @@
   // Malzemeler kodla değil adla birleştirilir (kodlar formlarda güvenilir yazılmıyor).
   // Anahtar: büyük harf, Türkçe harf farkı, boşluk ve noktalama yok sayılır ("Çaykur çay 1kg" = "ÇAYKUR ÇAY 1 KG").
   const adAnahtar = ad => sik(ad);
-  // Addaki sayılar (1 KG, 100'LÜK, 5 LT). Sayıları farklı iki ad asla aynı sayılmaz.
+  // Addaki sayılar (1 KG, 100'LÜK, 5 LT). Sayıları çelişen iki ad asla aynı sayılmaz.
   const sayilar = ad => (duz(ad).match(/\d+(?:[.,]\d+)?/g) || []).map(x => String(Number(x.replace(',', '.')))).sort().join(' ');
   const siraliAd = ad => duz(ad).split(/[^A-Z0-9]+/).filter(Boolean).sort().join(' ');
   const ESIK = 0.43;
 
-  // İki adın benzerliği (0-1). Sayılar farklıysa ya da ana kelime (marka) ortak değilse 0.
+  // Birinin sayıları ötekinde de var mı? ("A4" ⊂ "A4 80 GR" olur; "1 KG" / "5 KG" olmaz.)
+  const altKume = (x, y) => { const Y = y.split(' ').filter(Boolean); return x.split(' ').filter(Boolean).every(n => { const i = Y.indexOf(n); if (i < 0) return false; Y.splice(i, 1); return true; }); };
+  // İki adın benzerliği (0-1). Sayılar çelişiyorsa ya da ana kelime (marka) ortak değilse 0.
+  // LEO'daki ad formdakinden fazla bilgi içerebilir ("FOTOKOPİ KAĞIDI A4 80 GR"); bu çelişki sayılmaz.
   function benzerAd(a, b) {
     const sa = sayilar(a), sb = sayilar(b);
-    if (sa && sb && sa !== sb) return 0;
+    if (!altKume(sa, sb) && !altKume(sb, sa)) return 0;
     const p = benzerlik(a, b);
     // Kelime sırası farklı yazılmışsa ("Çay Çaykur" / "Çaykur Çay") sıralı haliyle de bakılır;
     // ama ana kelime kontrolü sırasız haliyle geçmiş olmalı (yoksa "Pril deterjanı" / "Fairy deterjanı" eşleşir).
@@ -115,25 +118,30 @@
   // Hatırlanan aynılık: ayar.ayni[anahtar] = grubun kök anahtarı (düz tutulur, zincir yok).
   const kok = (ayar, k) => ayar.ayni[k] || k;
 
-  // Form satırlarını adına göre gruplar. Her grup: kök, anahtarlar, satırlar.
-  function gruplar(formlar, ayar) {
+  // Form (ve varsa LEO siparişi) satırlarını adına göre gruplar. Her grup: kök, anahtarlar, satırlar.
+  // Satırın tarafı: 'f' = istek formu, 's' = LEO siparişi.
+  function gruplar(formlar, ayar, siparis) {
     const G = new Map();
-    for (const f of formlar) {
+    const koy = (ad, satir) => {
+      const a = adAnahtar(ad);
+      if (!a) return;
+      const r = kok(ayar, a);
+      const g = G.get(r) || { kok: r, anahtarlar: new Map(), satirlar: [] };
+      if (!g.anahtarlar.has(a)) g.anahtarlar.set(a, ad);
+      g.satirlar.push(Object.assign({ ad, anahtar: a }, satir));
+      G.set(r, g);
+    };
+    for (const f of formlar || []) {
       const dolu = f.kalemler.find(k => k.bolumHam);
       for (const k of f.kalemler) {
         const ad = k.ad || (k.kod ? 'Kod ' + k.kod : '');
-        if (!ad) continue;
-        const a = adAnahtar(ad);
-        if (!a) continue;
-        const r = kok(ayar, a);
-        const g = G.get(r) || { kok: r, anahtarlar: new Map(), satirlar: [] };
-        if (!g.anahtarlar.has(a)) g.anahtarlar.set(a, ad);
-        g.satirlar.push({ ad, anahtar: a, miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
-        G.set(r, g);
+        if (ad) koy(ad, { taraf: 'f', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
       }
     }
+    for (const k of siparis || []) koy(k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
     return [...G.values()];
   }
+  const sadeceSiparis = g => g.satirlar.every(x => x.taraf === 's');
 
   // İki grup daha önce "ayrı" denmiş mi?
   function ayriMi(ayar, g1, g2) {
@@ -150,6 +158,8 @@
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const x = G[i], y = G[j];
       if (durum.sonra[cift(x.kok, y.kok)]) continue;
+      // LEO'daki iki ayrı ürün adı birbiriyle eşleştirilmez; LEO'da her ad zaten ayrı üründür.
+      if (sadeceSiparis(x) && sadeceSiparis(y)) continue;
       let p = 0;
       for (const a of adlar(x)) for (const b of adlar(y)) p = Math.max(p, benzerAd(a, b));
       if (p < ESIK || ayriMi(ayar, x, y)) continue;
@@ -175,10 +185,11 @@
 
   // Grupları birleştirir ve kalıcı olarak hatırlar.
   function ayniYap(ayar, merkez, digerleri) {
-    const r = merkez.kok;
+    const r = kok(ayar, merkez.kok);
     for (const [a, ad] of merkez.anahtarlar) { ayar.adlar[a] = ayar.adlar[a] || ad; if (a !== r) ayar.ayni[a] = r; }
     for (const g of digerleri) {
-      const eski = g.kok;
+      const eski = kok(ayar, g.kok);
+      if (eski === r) continue;
       for (const k in ayar.ayni) if (ayar.ayni[k] === eski) ayar.ayni[k] = r;
       if (eski !== r) ayar.ayni[eski] = r;
       for (const [a, ad] of g.anahtarlar) { ayar.adlar[a] = ayar.adlar[a] || ad; if (a !== r) ayar.ayni[a] = r; }
@@ -207,24 +218,75 @@
     if (hatirla) ayar.ayri[cift(a, kalan)] = true;
   }
 
-  // Birleşik liste satırları.
+  // Bir grubun özeti: listede görünen ad, form miktarları (birim birim), sipariş miktarı.
+  function ozet(g, ayar) {
+    const f = g.satirlar.filter(x => x.taraf === 'f'), s = g.satirlar.filter(x => x.taraf === 's');
+    const say = new Map();
+    (f.length ? f : s).forEach(x => say.set(x.ad, (say.get(x.ad) || 0) + 1));
+    const enCok = [...say.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    // LEO'daki ad resmi addır: siparişte geçiyorsa listede o görünür (kullanıcı kendisi ad seçmediyse).
+    const leoAd = s.length ? s[0].ad : '';
+    const B = new Map();
+    f.forEach(x => B.set(x.birim, (B.get(x.birim) || 0) + x.miktar));
+    const birimler = [...B.entries()].map(([birim, toplam]) => ({ birim, toplam })).sort((a, b) => b.toplam - a.toplam);
+    const yaz = new Map(); f.forEach(x => { if (!yaz.has(x.anahtar)) yaz.set(x.anahtar, x.ad); });
+    return {
+      kok: g.kok, ad: ayar.gorunenAd[g.kok] || leoAd || enCok, leoAd, yazilislar: [...yaz.values()], anahtarlar: [...g.anahtarlar.keys()],
+      birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
+      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad })),
+      siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
+    };
+  }
+
+  // Birleşik liste: sadece istek formlarından.
   function liste(G, ayar) {
+    const satirlar = G.filter(g => !sadeceSiparis(g)).map(g => ozet(g, ayar))
+      .sort((a, b) => (b.toplam - a.toplam) || a.ad.localeCompare(b.ad, 'tr'));
+    const f = G.reduce((t, g) => t.concat(g.satirlar.filter(x => x.taraf === 'f')), []);
+    return { satirlar, kaynakSatir: f.length, toplam: f.reduce((t, x) => t + x.miktar, 0), kontrol: satirlar.reduce((t, x) => t + x.toplam, 0) };
+  }
+
+  // LEO siparişi ile formların karşılaştırması (malzeme malzeme).
+  // durum: DOGRU, FAZLA (siparişte formlardan çok), EKSIK (az), SIPARISTE_YOK, FORMDA_YOK, BIRIM (formlarda birimler karışık).
+  function kontrol(G, ayar) {
     const satirlar = G.map(g => {
-      const say = new Map();
-      g.satirlar.forEach(s => say.set(s.ad, (say.get(s.ad) || 0) + 1));
-      const enCok = [...say.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      const B = new Map();
-      g.satirlar.forEach(s => B.set(s.birim, (B.get(s.birim) || 0) + s.miktar));
-      const birimler = [...B.entries()].map(([birim, toplam]) => ({ birim, toplam })).sort((a, b) => b.toplam - a.toplam);
-      return {
-        kok: g.kok, ad: ayar.gorunenAd[g.kok] || enCok, yazilislar: [...g.anahtarlar.values()], anahtarlar: [...g.anahtarlar.keys()],
-        birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
-        parcalar: g.satirlar.map(s => ({ bolum: s.bolum, miktar: s.miktar, birim: s.birim, ad: s.ad }))
-      };
-    }).sort((a, b) => (b.toplam - a.toplam) || a.ad.localeCompare(b.ad, 'tr'));
-    const kaynak = G.reduce((t, g) => t + g.satirlar.length, 0);
-    const toplam = G.reduce((t, g) => t + g.satirlar.reduce((u, s) => u + s.miktar, 0), 0);
-    return { satirlar, kaynakSatir: kaynak, toplam, kontrol: satirlar.reduce((t, x) => t + x.toplam, 0) };
+      const o = ozet(g, ayar);
+      let durum, fark = o.sToplam - o.toplam;
+      if (!o.siparis.length) durum = 'SIPARISTE_YOK';
+      else if (!o.parcalar.length) durum = 'FORMDA_YOK';
+      else if (o.karisik) durum = 'BIRIM';
+      else durum = fark === 0 ? 'DOGRU' : fark > 0 ? 'FAZLA' : 'EKSIK';
+      return Object.assign(o, { durum, fark });
+    });
+    const SIRA = ['SIPARISTE_YOK', 'FORMDA_YOK', 'FAZLA', 'EKSIK', 'BIRIM', 'DOGRU'];
+    satirlar.sort((a, b) => (SIRA.indexOf(a.durum) - SIRA.indexOf(b.durum)) || a.ad.localeCompare(b.ad, 'tr'));
+    return { satirlar, sorunlu: satirlar.filter(x => x.durum !== 'DOGRU').length };
+  }
+
+  // ---------- LEO sipariş çıktısı ----------
+  // Sütunlar: Kod | Ürün ismi | Adet (başlık adları farklı yazılmış olabilir). Bölüm ve birim yok.
+  function siparisOku(satirlar) {
+    let s = null; const kalemler = [];
+    for (let r = 0; r < satirlar.length; r++) {
+      const row = satirlar[r] || [];
+      if (!s) {
+        const t = row.map(sik), b = {};
+        t.forEach((x, i) => {
+          if (!x) return;
+          if (b.kod == null && /KOD|^NO$|MLZNO/.test(x)) b.kod = i;
+          else if (b.ad == null && /ISIM|ISMI|TANIM|ADI$|^AD$|URUN|MALZEME/.test(x)) b.ad = i;
+          else if (b.miktar == null && /ADET|MIKTAR/.test(x)) b.miktar = i;
+        });
+        if (b.ad != null && b.miktar != null) s = b;
+        continue;
+      }
+      const ad = String(row[s.ad] == null ? '' : row[s.ad]).trim(), m = sayi(row[s.miktar]);
+      if (!ad || isNaN(m)) continue;
+      kalemler.push({ kod: s.kod == null ? '' : String(row[s.kod] == null ? '' : row[s.kod]).trim(), ad, miktar: m, satir: r + 1 });
+    }
+    if (!s) throw new Error('Sipariş dosyasında "Ürün ismi" ve "Adet" başlıkları bulunamadı.');
+    if (!kalemler.length) throw new Error('Sipariş dosyasında okunabilen satır yok.');
+    return kalemler;
   }
 
   // CSV dosyasının harflerini çözer: önce UTF-8, olmazsa Türkçe Windows (1254). UTF-16 ise dokunmaz (null).
@@ -236,6 +298,6 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { formlariOku, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  const SK = { formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);
