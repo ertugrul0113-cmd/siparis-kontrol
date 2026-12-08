@@ -213,6 +213,15 @@
       if (m) { kod = m[1]; p.splice(0, i + 1, ...(m[2] ? [m[2]] : [])); t = p.join(' '); break; }
       if (p[i].length > 3) break;
     }
+    // LEO sipariş çıktısı: Kod | Ürün ismi | Adet. Birim yok; adet satırın SONUNDAKİ sayıdır
+    // (ürün isminde de sayı olabilir: "ÇAY 1 KG 50" → ad "ÇAY 1 KG", adet 50).
+    if (tur === 'leo') {
+      const u = temizSon(t).match(/^(.*?)\s+(\d{1,6}(?:[.,]\d{1,3})?)$/);
+      if (!u) return null;
+      const ad = temizSon(temizBas(u[1]));
+      if (!ad) return null;
+      return { kod, ad, miktar: Number(u[2].replace(',', '.')), birim: '', bolum: '' };
+    }
     // Adet + birim: sağdan aranır. Önce "sayı birim" ya da "birim sayı" kalıbı, yoksa son tam sayı.
     const U = t.toLocaleUpperCase('tr-TR');
     let m = null, re = new RegExp('(?:^|\\s)(\\d{1,5})\\s*' + BRX + '(?=\\s|$|[^A-ZÇĞİÖŞÜ])', 'g'), x;
@@ -239,7 +248,7 @@
     for (const s of satirlar) {
       const u = up(s.text);
       if (u.includes('İSTEK FORMU') || u.includes('ISTEK FORMU')) { formNo++; bolumSon = ''; continue; }
-      if (/MALZEME\s*(NUMARASI|TANIMI)|MLZ\s*NO|SİPARİŞ\s*Mİ|TALEBİ|AMİRİNİN|YEDEK PARÇA|GENEL MD/.test(u)) continue;
+      if (/ÜRÜN\s*(İSMİ|ADI)|URUN\s*(ISMI|ADI)|MALZEME\s*(NUMARASI|TANIMI)|MLZ\s*NO|SİPARİŞ\s*Mİ|TALEBİ|AMİRİNİN|YEDEK PARÇA|GENEL MD/.test(u)) continue;
       const c = satirCoz(s.text, tur);
       if (!c) continue;
       if (tur === 'form') { if (c.bolum) bolumSon = c.bolum; else c.bolum = bolumSon; }

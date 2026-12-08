@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.8 · 09.12.2026';
+  const SURUM = '0.9 · 09.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -165,13 +165,16 @@
       <div class="sm" style="text-align:center;margin-top:12px">${D.form ? (D.Q.length ? '<button class="lb" id="soruAc">' + D.Q.length + ' benzer malzeme sorusu bekliyor</button>' : 'Birleşik liste hazır, Birleşik liste sekmesine bakabilirsin') : 'Formları yükleyince birleşik liste kendiliğinden hazırlanır'}</div>
       <div class="shk">LEO siparişi</div><div class="gr">
       ${D.yukleniyor === 'sip' ? yuk : D.sip ? dosya(D.sipDosya, D.sip.length + ' satır', 'sipKaldir', 'Kaldır') : ''}
-      <div class="cl tp xl" id="sipSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div></div>
+      <div class="cl tp xl" id="sipSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
+      <div class="cl tp ft" id="sipFoto">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
       <div class="sm" style="margin:8px 16px">Siparişi LEO'da açtıktan sonra çıktısını (Kod · Ürün ismi · Adet) yükle. Kontrol sekmesinde formlarla karşılaştırılır.</div>
       <div class="sha">Geçmiş (${G.length})</div>
       <div class="gr">${G.map(k => `<div class="cl tp" data-gc="${k.id}"><div class="f1">${ayYaz(k.zaman)}${k.id === D.kayitId ? ' <span class="ip i-b">Açık</span>' : ''}<div class="sm">${zamanYaz(k.zaman)} · ${esc(k.formDosya)}${k.sip ? ' · LEO siparişi ✓' : ''}</div></div><button class="sil" data-gs="${k.id}">Sil</button></div>`).join('') || '<div class="cl sm">Henüz kayıt yok. Yüklediğin formlar burada tarihiyle saklanır.</div>'}</div>`;
     $('excelSec').onclick = () => $('fForm').click();
     $('fotoSec').onclick = () => $('pForm').click();
-    $('sipSec').onclick = () => { if (!D.form) return toast('Önce istek formlarını yükle ya da geçmişten bir ay aç.'); $('fSip').click(); };
+    const formVar = () => D.form || (toast('Önce istek formlarını yükle ya da geçmişten bir ay aç.'), false);
+    $('sipSec').onclick = () => { if (formVar()) $('fSip').click(); };
+    $('sipFoto').onclick = () => { if (formVar()) $('pSip').click(); };
     if ($('soruAc')) $('soruAc').onclick = soruGoster;
     if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} } }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
     if ($('sipKaldir')) $('sipKaldir').onclick = () => { if (!confirm('LEO siparişi bu kayıttan kaldırılsın mı?')) return; D.sip = null; D.sipDosya = ''; kayitKaydet(); hesapla(); toast('LEO siparişi kaldırıldı.'); };
@@ -211,6 +214,7 @@
   }
 
   $('pForm').onchange = e => fotoAl(e.target, 'form');
+  $('pSip').onchange = e => fotoAl(e.target, 'leo');
   async function fotoAl(inp, tur) {
     const dosyalar = [...inp.files]; inp.value = '';
     if (!dosyalar.length) return;
@@ -243,15 +247,15 @@
         FOTO.cozumle(satirlar, tur).forEach(x => { x.form += formOfs; x.foto = d; tumu.push(x); });
       }
     } catch (err) { sayfaKapat(); toast(err.message || 'Fotoğraf okunamadı.'); return; }
-    // Kodlar artık kullanılmıyor; şüpheli = okuma güveni düşük ya da birim okunamadı.
-    tumu.forEach(x => { x.supheli = x.guven < 55 || !x.birim || !x.ad; });
+    // Kodlar artık kullanılmıyor; şüpheli = okuma güveni düşük, ad yok ya da (formda) birim okunamadı. LEO çıktısında birim yok.
+    tumu.forEach(x => { x.supheli = x.guven < 55 || !x.ad || (tur === 'form' && !x.birim); });
     kontrolAc(tur, tumu, resimler);
   }
 
   // Okunanları kontrol ekranı: kullanıcı fotoğrafla karşılaştırıp düzeltir, sonra kullanılır.
   function kontrolAc(tur, R, resimler) {
     const oku = () => $('st').querySelectorAll('.kr').forEach(e => {
-      const r = R[+e.dataset.i], v = a => e.querySelector('[data-a="' + a + '"]').value.trim();
+      const r = R[+e.dataset.i], v = a => { const x = e.querySelector('[data-a="' + a + '"]'); return x ? x.value.trim() : ''; };
       r.kod = v('kod'); r.ad = v('ad'); r.miktar = v('miktar'); r.birim = v('birim'); r.bolum = v('bolum');
     });
     const ciz = () => {
@@ -262,9 +266,9 @@
         <div class="gr">${R.map((r, i) => `<div class="kr${r.supheli ? ' sup' : ''}" data-i="${i}">
           <input data-a="kod" value="${esc(r.kod)}" placeholder="Kod" inputmode="numeric">
           <input data-a="miktar" value="${esc(r.miktar)}" placeholder="Adet" inputmode="decimal">
-          <input data-a="birim" value="${esc(r.birim)}" placeholder="Birim">
-          <input class="gen" data-a="ad" value="${esc(r.ad)}" placeholder="Malzeme adı">
-          <div class="gen" style="display:flex;gap:8px;align-items:center"><input data-a="bolum" value="${esc(r.bolum)}" placeholder="Bölüm" style="flex:1">${tur === 'form' ? `<span class="sm">Form ${r.form}</span>` : ''}<button class="sil" data-sil="${i}">Sil</button></div>
+          ${tur === 'leo' ? '<button class="sil" data-sil="' + i + '">Sil</button>' : `<input data-a="birim" value="${esc(r.birim)}" placeholder="Birim">`}
+          <input class="gen" data-a="ad" value="${esc(r.ad)}" placeholder="${tur === 'leo' ? 'Ürün ismi' : 'Malzeme adı'}">
+          ${tur === 'leo' ? '' : `<div class="gen" style="display:flex;gap:8px;align-items:center"><input data-a="bolum" value="${esc(r.bolum)}" placeholder="Bölüm" style="flex:1"><span class="sm">Form ${r.form}</span><button class="sil" data-sil="${i}">Sil</button></div>`}
         </div>`).join('') || '<div class="cl sm">Okunabilen satır yok. Elle ekleyebilirsin.</div>'}</div>
         <button class="lb" id="kEkle" style="display:block;width:100%;margin:14px 0">+ Satır ekle</button>
         <button class="pb" id="kOnay">Onayla ve kullan</button>
@@ -278,8 +282,9 @@
         const kotu = L.find(r => isNaN(Number(String(r.miktar).replace(',', '.'))) || r.miktar === '');
         if (kotu) return toast('"' + (kotu.ad || kotu.kod) + '" satırının adedi sayı değil.');
         const kalem = r => ({ kod: String(r.kod).replace(/\D/g, ''), ad: r.ad, ad2: '', miktar: Number(String(r.miktar).replace(',', '.')), birim: SK.birim(r.birim), birimHam: r.birim, bolumHam: r.bolum, aciklama: '', satir: 0 });
-        const nolar = [...new Set(L.map(r => r.form))];
         sayfaKapat();
+        if (tur === 'leo') return sipKoy(L.filter(r => r.ad).map(r => ({ kod: String(r.kod).replace(/\D/g, ''), ad: r.ad, miktar: Number(String(r.miktar).replace(',', '.')), satir: 0 })), 'Fotoğraf · ' + resimler.length + ' sayfa');
+        const nolar = [...new Set(L.map(r => r.form))];
         formKoy(nolar.map((no, i) => ({ no: i + 1, satir: 0, kalemler: L.filter(r => r.form === no).map(kalem) })), 'Fotoğraf · ' + resimler.length + ' sayfa');
       };
     };
@@ -297,8 +302,9 @@
       <div class="se">${IC.search}<input id="ara" placeholder="Malzeme ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
       ${D.Q.length ? `<div class="gr" style="margin-top:14px;background:var(--oB)"><button class="cl tp" id="soruAc1" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan aynı malzemeler ayrı satırlarda kalır</div></div>${IC.chev}</button></div>` : ''}
       <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : 'TOPLAM TUTMUYOR'}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
+      <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>
       <div class="sh" id="mh"></div><div class="gr" id="ml"></div>
-      <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>`;
+      <button class="pb" id="gonder2">${IC.mail}Mail ile gönder</button>`;
     const cizListe = () => {
       const q = SK.sik(D.ara);
       const idx = B.satirlar.map((r, i) => i).filter(i => !q || [B.satirlar[i].ad].concat(B.satirlar[i].yazilislar, B.satirlar[i].parcalar.map(p => p.bolum)).some(x => SK.sik(x).includes(q)));
@@ -313,7 +319,7 @@
     $('ara').oninput = e => { D.ara = e.target.value; cizListe(); };
     cizListe();
     if ($('soruAc1')) $('soruAc1').onclick = soruGoster;
-    $('gonder').onclick = () => gonderSayfasi(B);
+    $('gonder').onclick = $('gonder2').onclick = () => gonderSayfasi(B);
   }
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
@@ -358,10 +364,10 @@
       <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Doğru', dogru, 'background:var(--green);color:#fff')}${seg(2, 'Tümü', K.satirlar.length, 'background:var(--fill2)')}</div>
       <div class="gr" style="margin-top:12px">${L.map(r => { const i = K.satirlar.indexOf(r); return `<div class="cl tp" data-k="${i}"><div class="f1">${esc(r.ad)}<div class="sm">Sipariş ${r.siparis.length ? r.sToplam : '—'} · Formlar ${r.parcalar.length ? esc(miktarYaz(r)) : '—'}</div></div>${kEtiket(r)}${IC.chev}</div>`; }).join('') || '<div class="cl sm">Bu grupta malzeme yok</div>'}</div>`;
     T[2].querySelectorAll('.sg button').forEach(b => b.onclick = () => { D.kfiltre = +b.dataset.v; ciz2(); });
-    T[2].querySelectorAll('[data-k]').forEach(e => e.onclick = () => kontrolAc(K.satirlar[+e.dataset.k]));
+    T[2].querySelectorAll('[data-k]').forEach(e => e.onclick = () => kontrolDetay(K.satirlar[+e.dataset.k]));
     if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
   }
-  function kontrolAc(r) {
+  function kontrolDetay(r) {
     const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
     sayfaAc(`<div style="display:flex;gap:8px;align-items:center">${kEtiket(r)}</div>
       <div style="font-weight:600;font-size:19px;margin-top:8px">${esc(r.ad)}</div>

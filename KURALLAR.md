@@ -21,7 +21,8 @@ Kullanıcıyla adım adım konuşularak kararlaştırılan kurallar (10.11.2026)
 - Sıralama: toplam adede göre büyükten küçüğe (önceki karar korundu).
 - Ayarlar: "Aynı sayılan malzemeler" ve "Ayrı sayılan malzemeler" (silinebilir), "Başlangıç ayarlarına dön". Ayarlar yeni anahtarda (`siparis-kontrol-ayar-v2`); eski bölüm/kod ayarları kullanılmıyor.
 - Mail: tek Excel `Birlesik_Liste_GG.AA.YYYY.xlsx`, sütunlar Malzeme adı | Toplam | Birim | Bölümler | Not (karışık birim ve formlardaki farklı yazılışlar). Karışık birimli malzeme her birim için ayrı satır.
-- Fotoğrafla okuma istek formları için yedek yol olarak kaldı.
+- Fotoğrafla okuma istek formları için yedek yol olarak kaldı. 0.9 (kullanıcı isteği): LEO siparişi de fotoğrafla okunabilir (Kod | Ürün ismi | Adet; adet satırın sonundaki sayı, birim/bölüm alanı yok). Okunanlar yine kontrol ekranında düzeltilip onaylanır. 0.8'de form fotoğrafı bozuktu (aynı adlı iki fonksiyon), 0.9'da düzeldi.
+- Birleşik listede "Mail ile gönder" düğmesi listenin hem üstünde hem altında (0.9; kullanıcı alttakini göremedi).
 - "Yapay zekâ" isteği (08.12.2026): uygulama her cevaptan öğreniyor (hatırlanan eşleşmeler). İnternetteki bir yapay zekâ servisi verinin telefondan çıkması demek; kullanıcıya soruldu, karar bekleniyor.
 
 Aşağısı 0.6'ya kadarki kurallar; kodla karşılaştırma kısımları artık kullanılmıyor, geçmiş için duruyor.
