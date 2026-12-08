@@ -2,6 +2,25 @@
 
 Kullanıcıyla adım adım konuşularak kararlaştırılan kurallar (10.11.2026). Uygulamayı değiştirmeden önce bunları oku; burada yazan bir kararı kullanıcıya sormadan değiştirme.
 
+## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
+İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
+- **Sadece istek formları yüklenir.** Sipariş listesi yükleme, Rapor (form ile sipariş karşılaştırması), düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**. Kullanıcı siparişi birleşik listeye bakarak açar.
+- **Birleşik liste formlardan, malzeme adına göre** yapılır; kodlara bakılmaz.
+  - Büyük-küçük harf, boşluk, noktalama ve Türkçe harf farkı olan adlar kendiliğinden aynı sayılır ("Çaykur çay 1kg" = "ÇAYKUR ÇAY 1 KG").
+  - Benzeyen adlar için "Bunlar aynı malzeme mi?" sorulur (A yolu, kullanıcı seçti). Aynı olanlar işaretli bırakılır, olmayanların işareti kaldırılır. Cevaplar hatırlanır; gelecek ay aynı adlar sorulmaz. "Sonra sor" sadece o yüklemede geçerli.
+  - Güvenlik: addaki sayılar farklıysa (1 kg / 5 kg) asla sorulmaz ve birleşmez. Ana kelime/marka ortak değilse (Pril / Fairy, Lipton / Çaykur) sorulmaz. Benzerlik eşiği `ESIK` (logic.js).
+  - LEO'dan malzeme listesi çıkarmak mümkün değil (çok büyük); bu yol seçilmedi.
+- Satıra dokununca: bölümler ve miktarları, aynı sayılan yazılışlar ("Ayır" ile ayrılır ve bir daha birleştirilmez), listede görünen ad (değiştirilebilir, hatırlanır; en iyisi LEO'daki ad). Görünen ad seçilmemişse en çok yazılan ad.
+- Aynı malzeme farklı birimlerle istenmişse birimler **toplanmaz**, ayrı yazılır ("12 AD + 2 KOLİ") ve ⚠ Birimler karışık uyarısı çıkar.
+- Bölüm, formda ne yazıyorsa öyle gösterilir (boşsa "Form N"). Bölüm soruları, bölüm listesi ve eşleşmeler kalktı.
+- Sıralama: toplam adede göre büyükten küçüğe (önceki karar korundu).
+- Ayarlar: "Aynı sayılan malzemeler" ve "Ayrı sayılan malzemeler" (silinebilir), "Başlangıç ayarlarına dön". Ayarlar yeni anahtarda (`siparis-kontrol-ayar-v2`); eski bölüm/kod ayarları kullanılmıyor.
+- Mail: tek Excel `Birlesik_Liste_GG.AA.YYYY.xlsx`, sütunlar Malzeme adı | Toplam | Birim | Bölümler | Not (karışık birim ve formlardaki farklı yazılışlar). Karışık birimli malzeme her birim için ayrı satır.
+- Fotoğrafla okuma istek formları için yedek yol olarak kaldı.
+- "Yapay zekâ" isteği (08.12.2026): uygulama her cevaptan öğreniyor (hatırlanan eşleşmeler). İnternetteki bir yapay zekâ servisi verinin telefondan çıkması demek; kullanıcıya soruldu, karar bekleniyor.
+
+Aşağısı 0.6'ya kadarki kurallar; kodla karşılaştırma kısımları artık kullanılmıyor, geçmiş için duruyor.
+
 ## Amaç
 Malzeme istek formları (bölümlerin istekleri) ile satınalmaya geçilen sipariş listesini **bölüm bölüm** karşılaştırmak, hataları göstermek, sonra sipariş listesindeki aynı kodları toplayıp tek satıra indiren **birleşik liste** üretmek.
 

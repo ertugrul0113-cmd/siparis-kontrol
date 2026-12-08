@@ -83,6 +83,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .num{font-weight:600;font-size:17px;text-align:right}
 .bos{padding:40px 20px;text-align:center;color:var(--t2);font-size:15px}
 input[type=file]{display:none}
+.ck{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--t3);flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.ck.on{background:var(--blue);border-color:var(--blue)}
+.mk{background:var(--bB)}
 .ti{width:100%;height:44px;border:0;background:var(--cell);color:var(--t1);font:inherit;padding:0 16px;outline:none}
 </style>
 </head>
@@ -90,24 +93,19 @@ input[type=file]{display:none}
 <div class="vp">
   <div class="scr" id="t0"></div>
   <div class="scr off" id="t1"></div>
-  <div class="scr pr" id="d1"></div>
   <div class="scr off" id="t2"></div>
-  <div class="scr off" id="t3"></div>
-  <div class="scr pr" id="d3"></div>
+  <div class="scr pr" id="d2"></div>
 </div>
 <nav class="tb" id="tb">
-  <button data-i="0" class="on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M12 11v6M9.5 13.5 12 11l2.5 2.5"/></svg>İstek form / liste</button>
-  <button data-i="1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg><span class="bdg" id="bdg" hidden></span>Rapor</button>
-  <button data-i="2"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 6h9M11 12h9M12 18h8M4 16a2 2 0 1 1 4 0c0 .6-.4 1-1 1.5L4 20h4M6 10V4L4 6"/></svg>Birleşik</button>
-  <button data-i="3"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1.1 1.7 1.7 0 0 1 2.3 2.3 1.7 1.7 0 0 0 1.1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1.1 2.6 1.7 1.7 0 0 1-2.3 2.3 1.7 1.7 0 0 0-2.6 1.1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1.1 1.7 1.7 0 0 1-2.3-2.3 1.7 1.7 0 0 0-1.1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1.1-2.6 1.7 1.7 0 0 1 2.3-2.3 1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg>Ayarlar</button>
+  <button data-i="0" class="on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M12 11v6M9.5 13.5 12 11l2.5 2.5"/></svg>İstek formları</button>
+  <button data-i="1"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 6h9M11 12h9M12 18h8M4 16a2 2 0 1 1 4 0c0 .6-.4 1-1 1.5L4 20h4M6 10V4L4 6"/></svg><span class="bdg" id="bdg" hidden></span>Birleşik liste</button>
+  <button data-i="2"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1.1 1.7 1.7 0 0 1 2.3 2.3 1.7 1.7 0 0 0 1.1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1.1 2.6 1.7 1.7 0 0 1-2.3 2.3 1.7 1.7 0 0 0-2.6 1.1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1.1 1.7 1.7 0 0 1-2.3-2.3 1.7 1.7 0 0 0-1.1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1.1-2.6 1.7 1.7 0 0 1 2.3-2.3 1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg>Ayarlar</button>
 </nav>
 <div class="ov" id="ov"></div>
 <div class="st" id="st"></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="fForm" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-<input type="file" id="fSip" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
 <input type="file" id="pForm" accept="image/*" multiple>
-<input type="file" id="pSip" accept="image/*" multiple>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="logic.js"></script>
 <script src="foto.js"></script>
