@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.15 · 11.12.2026';
+  const SURUM = '0.16 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -27,7 +27,7 @@
 
   // ---------- Oturum durumu ----------
   // sonra: "Sonra" denilen sorular (sadece bu oturumda, hatırlanmaz).
-  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', yukleniyor: '', ayarSayfa: null };
+  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', kara: '', duz: {}, uyari: null, yukleniyor: '', ayarSayfa: null };
 
   // ---------- Geçmiş ----------
   // Her form yüklemesi tarihiyle telefonda saklanır (kullanıcı isteği, 09.12.2026); LEO siparişi aynı kayda eklenir.
@@ -36,14 +36,14 @@
   function gecmisYaz(L) { try { localStorage.setItem(GECMIS, JSON.stringify(L)); return true; } catch (e) { toast('Telefonda yer kalmadı; bu yükleme geçmişe kaydedilemedi. Eski ayları silebilirsin.'); return false; } }
   function kayitKaydet() {
     if (!D.kayitId) return;
-    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, okunmayanSayfa: D.okunmayanSayfa || [], sipDosya: D.sipDosya, sip: D.sip };
+    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, okunmayanSayfa: D.okunmayanSayfa || [], sipDosya: D.sipDosya, sip: D.sip, duz: D.duz || {}, uyari: D.uyari || null };
     const i = L.findIndex(x => x.id === D.kayitId);
     if (i >= 0) L[i] = k; else L.unshift(k);
     gecmisYaz(L);
   }
   function kayitAc(id) {
     const k = gecmis().find(x => x.id === id); if (!k) return;
-    Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '' });
+    Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '', kara: '', duz: k.duz || {}, uyari: k.uyari || null });
     hesapla(); toast(zamanYaz(k.zaman) + ' kaydı açıldı.');
   }
   const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -115,20 +115,25 @@
   }
   // Yeni form yüklemesi = geçmişte yeni kayıt.
   function formKoy(formlar, ad, okunmayan) {
-    Object.assign(D, { form: formlar, formDosya: ad, okunmayanSayfa: okunmayan || [], sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '' });
+    Object.assign(D, { form: formlar, formDosya: ad, okunmayanSayfa: okunmayan || [], sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '', kara: '', duz: {}, uyari: null });
     kayitKaydet(); hesapla();
     setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(1); }, 400);
   }
   // LEO siparişi açık olan kayda eklenir.
   function sipKoy(kalemler, ad) {
-    D.sip = kalemler; D.sipDosya = ad; D.durum = { sonra: {} };
+    D.sip = kalemler; D.sipDosya = ad; D.durum = { sonra: {} }; D.kara = ''; D.kfiltre = 0;
+    // 0.16: önceki "LEO'da düzelttim" kayıtları yeni LEO listesiyle karşılaştırılır.
+    if (D.form && Object.keys(D.duz || {}).length) {
+      const c = SK.duzeltmeKontrol(SK.gruplar(D.form, ayar, D.sip), ayar, D.duz);
+      D.duz = c.kalan; D.uyari = { zaman: Date.now(), tutan: c.tutan, tutmayan: c.tutmayan };
+    } else D.uyari = null;
     kayitKaydet(); hesapla();
     setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(2); }, 400);
   }
 
   // ---------- Hesap ----------
   function hesapla() {
-    if (D.form) { D.G = SK.gruplar(D.form, ayar, D.sip); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); D.K = D.sip ? SK.kontrol(D.G, ayar) : null; }
+    if (D.form) { D.G = SK.gruplar(D.form, ayar, D.sip); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); D.K = D.sip ? SK.kontrol(D.G, ayar, D.duz) : null; }
     else { D.G = []; D.Q = []; D.L = null; D.K = null; }
     cizHepsi();
   }
@@ -205,14 +210,14 @@
     $('sipFoto').onclick = () => { if (formVar()) $('pSip').click(); };
     if ($('soruAc')) $('soruAc').onclick = soruGoster;
     if ($('formlarAc')) $('formlarAc').onclick = formlarGoster;
-    if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} } }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
-    if ($('sipKaldir')) $('sipKaldir').onclick = () => { if (!confirm('LEO siparişi bu kayıttan kaldırılsın mı?')) return; D.sip = null; D.sipDosya = ''; kayitKaydet(); hesapla(); toast('LEO siparişi kaldırıldı.'); };
+    if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, duz: {}, uyari: null }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
+    if ($('sipKaldir')) $('sipKaldir').onclick = () => { if (!confirm('LEO siparişi bu kayıttan kaldırılsın mı?')) return; D.sip = null; D.sipDosya = ''; D.uyari = null; kayitKaydet(); hesapla(); toast('LEO siparişi kaldırıldı.'); };
     T[0].querySelectorAll('[data-gc]').forEach(e => e.addEventListener('click', ev => { if (ev.target.closest('button')) return; kayitAc(+e.dataset.gc); sekme(D.sip ? 2 : 1); }));
     T[0].querySelectorAll('[data-gs]').forEach(e => e.onclick = () => {
       const id = +e.dataset.gs, k = gecmis().find(x => x.id === id);
       if (!k || !confirm(zamanYaz(k.zaman) + ' kaydı silinsin mi? Geri alınamaz.')) return;
       gecmisYaz(gecmis().filter(x => x.id !== id));
-      if (D.kayitId === id) Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null });
+      if (D.kayitId === id) Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, duz: {}, uyari: null });
       hesapla(); toast('Kayıt silindi.');
     });
   }
@@ -416,38 +421,104 @@
   }
 
   // ---------- 2: Kontrol (LEO siparişi ↔ istek formları) ----------
-  const KD = { DOGRU: ['Doğru', 'g'], FAZLA: ['', 'r'], EKSIK: ['', 'o'], SIPARISTE_YOK: ['Siparişte yok', 'r'], FORMDA_YOK: ['Formda yok', 'r'], BIRIM: ['Birim kontrol', 'p'], MIKTAR: ['Miktar okunamadı', 'r'] };
-  const kEtiket = r => `<span class="ip i-${KD[r.durum][1]}">${r.durum === 'FAZLA' ? r.fark + ' fazla' : r.durum === 'EKSIK' ? -r.fark + ' eksik' : KD[r.durum][0]}</span>`;
+  // 0.16 (kullanıcı isteği): kabartmalı kartlar, "LEO'da düzelttim" düğmeleri, sıradaki hata, arama, mor uyarılar.
+  const KUTU = {
+    MIKTAR: r => ['p', 'Miktar', 'Okunamadı'], EKSIK: r => ['o', 'Eksik', -r.fark + ' eksik'], FAZLA: r => ['r', 'Fazla', r.fark + ' fazla'],
+    SIPARISTE_YOK: r => ['r', "LEO'da", 'Yok'], FORMDA_YOK: r => ['r', 'Formda', 'Yok'], BIRIM: r => ['p', 'Birim', 'Kontrol'],
+    DUZELTILDI: r => ['g', 'Durum', 'Düzeltildi'], DOGRU: r => ['g', 'Durum', 'Tamam']
+  };
+  const sorunluMu = r => r.durum !== 'DOGRU' && r.durum !== 'DUZELTILDI';
+  const birimEtiket = r => (r.siparis[0] && r.siparis[0].birim) || (r.birimler[0] && r.birimler[0].birim) || '';
+  const ustCiz = (eski, yeni) => `<s>${esc(eski)}</s> ${esc(yeni)}`;
+  function kartHtml(r, buyuk) {
+    const [renk, ust, alt] = KUTU[r.durum](r), d = r.duz, b = birimEtiket(r);
+    const leo = !r.siparis.length && !(d && d.tur === 'eklendi') ? '—' : d && d.tur !== 'formaEkle' ? ustCiz(r.siparis.length ? r.sToplam : '—', d.yeni) : esc(r.sToplam);
+    const form = r.okunamayan ? '⚠' : !r.parcalar.length ? (d && d.tur === 'formaEkle' ? ustCiz('—', r.sToplam) : '—') : esc(r.toplam);
+    return `<div class="kk k-${renk}"${buyuk ? '' : ` data-k="${esc(r.kok)}"`}>
+      <div class="kad"${buyuk ? ' style="font-size:19px"' : ''}>${esc(r.ad)}</div>
+      <div class="ket">${r.jd ? `<span class="e3 ejd">JD ${esc(r.jd)}</span>` : `<span class="e3 eko">${r.parcalar.length ? 'Kodsuz' : 'JD kodu yok'}</span>`}${b ? `<span class="e3 ebr">${esc(b)}</span>` : ''}${d ? `<span class="e3 eel">✓ ${d.dogrulandi ? "LEO'yla tutuyor" : 'elle düzeltildi'}</span>` : ''}</div>
+      <div class="ksay"><div class="kt3"><small>LEO</small><b>${leo}</b></div><div class="kt3"><small>Formlar</small><b>${form}</b></div><div class="du3 d-${renk}"><small>${ust}</small><b>${alt}</b></div></div>
+    </div>`;
+  }
   function ciz2() {
     const K = D.K;
     $('bdg2').textContent = K ? K.sorunlu : ''; $('bdg2').hidden = !(K && K.sorunlu);
     if (!K) { T[2].innerHTML = `<div class="lt">Kontrol</div><div class="bos">${D.form ? 'LEO siparişinin Excel çıktısını İstek formları sekmesinden yükle; burada formlarla karşılaştırılır.' : 'Önce istek formlarını, sonra LEO siparişini yükle.'}</div>`; return; }
-    const dogru = K.satirlar.length - K.sorunlu;
-    const L = K.satirlar.filter(r => D.kfiltre === 2 || (D.kfiltre === 0 ? r.durum !== 'DOGRU' : r.durum === 'DOGRU'));
-    const seg = (i, ad, n, renk) => `<button data-v="${i}" class="${D.kfiltre === i ? 'on' : ''}">${ad} <b style="${renk}">${n}</b></button>`;
+    const okunamayan = K.satirlar.filter(r => r.durum === 'MIKTAR').length, U = D.uyari;
+    const seg = (i, ad, n, renk) => `<button data-v="${i}" class="${D.kfiltre === i ? 'on' : ''}">${ad}${n == null ? '' : ` <b style="${renk}">${n}</b>`}</button>`;
     T[2].innerHTML = `<div class="lt">Kontrol</div>
       <div class="sm" style="margin:-6px 4px 12px">${esc(D.sipDosya)} · ${D.sip.length} sipariş satırı</div>
-      ${D.Q.length ? `<div class="gr" style="margin-bottom:12px;background:var(--oB)"><button class="cl tp" id="soruAc2" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan LEO'daki ad ile formdaki ad eşleşmez</div></div>${IC.chev}</button></div>` : ''}
-      <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Doğru', dogru, 'background:var(--green);color:#fff')}${seg(2, 'Tümü', K.satirlar.length, 'background:var(--fill2)')}</div>
-      <div class="gr" style="margin-top:12px">${L.map(r => { const i = K.satirlar.indexOf(r); return `<div class="cl tp" data-k="${i}"><div class="f1">${esc(r.ad)}<div class="sm">Sipariş ${r.siparis.length ? r.sToplam : '—'} · Formlar ${r.parcalar.length ? esc(miktarYaz(r)) : '—'}</div></div>${kEtiket(r)}${IC.chev}</div>`; }).join('') || '<div class="cl sm">Bu grupta malzeme yok</div>'}</div>`;
-    T[2].querySelectorAll('.sg button').forEach(b => b.onclick = () => { D.kfiltre = +b.dataset.v; ciz2(); });
-    T[2].querySelectorAll('[data-k]').forEach(e => e.onclick = () => kontrolDetay(K.satirlar[+e.dataset.k]));
+      ${U && U.tutmayan.length ? `<div class="uy3"><div class="uyb">⚠ ${U.tutmayan.length} düzeltme LEO'yla tutmuyor</div>${U.tutmayan.map(x => `<p><b>${esc(x.ad)}</b><br>"${esc(x.yeni)} yaptım" dedin, LEO'da ${x.ger ? 'hâlâ' : ''} <b class="uys">${x.ger || 'yok'}</b></p>`).join('')}${U.tutan.length ? `<p style="color:var(--gT)">✓ ${U.tutan.length} düzeltme LEO'yla tutuyor.</p>` : ''}<button class="lb" id="uyKapat">Tamam, gördüm</button></div>`
+        : U && U.tutan.length ? `<div class="uy3 uyg"><div class="uyb">✓ ${U.tutan.length} düzeltmenin hepsi LEO'yla tutuyor</div><button class="lb" id="uyKapat">Tamam</button></div>` : ''}
+      ${okunamayan ? `<button class="mor" id="morMiktar">⚠ ${okunamayan} malzemede formdaki miktar okunamadı<span>Toplam yanlış olabilir. Önce bunlara bak, miktarı elle gir.</span></button>` : ''}
+      ${D.Q.length ? `<button class="mor" id="soruAc2">? ${D.Q.length} benzer malzeme sorusu bekliyor<span>Cevaplanmazsa aynı malzeme hem "Formda yok" hem "LEO'da yok" görünebilir.</span></button>` : ''}
+      <div class="kalan3"><button data-v="0" class="kb-r">Kalan hata<b>${K.sorunlu}</b></button><button data-v="1" class="kb-g">Düzeltildi<b>${K.duzeltildi}</b></button><button data-v="2" class="kb-n">Doğru<b>${K.dogru}</b></button></div>
+      <div class="se" style="margin-bottom:10px">${IC.search}<input id="kara" placeholder="Malzeme adı ya da JD kodu ara" value="${esc(D.kara)}" autocomplete="off"></div>
+      <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Düzeltildi', K.duzeltildi, 'background:var(--green);color:#fff')}${seg(2, 'Doğru', K.dogru, 'background:#8e8e93;color:#fff')}${seg(3, 'Tümü')}</div>
+      <div id="kl" style="margin-top:12px"></div>`;
+    const cizKartlar = () => {
+      const q = SK.sik(D.kara), f = D.kfiltre;
+      const L = K.satirlar.filter(r => (f === 3 || (f === 0 ? sorunluMu(r) : f === 1 ? r.durum === 'DUZELTILDI' : r.durum === 'DOGRU'))
+        && (!q || [r.ad, r.jd].concat(r.yazilislar, r.siparis.map(x => x.ad)).some(x => SK.sik(x).includes(q))));
+      $('kl').innerHTML = (q ? `<div class="sm" style="margin:0 4px 8px">${L.length} sonuç</div>` : '') + (L.map(r => kartHtml(r)).join('') || `<div class="bos">${f === 0 && !q ? 'Hata kalmadı.' : 'Bu grupta malzeme yok.'}</div>`);
+      $('kl').querySelectorAll('[data-k]').forEach(e => e.onclick = () => kontrolDetay(K.satirlar.find(r => r.kok === e.dataset.k)));
+    };
+    T[2].querySelectorAll('.sg button, .kalan3 button').forEach(b => b.onclick = () => { D.kfiltre = +b.dataset.v; ciz2(); });
+    $('kara').oninput = e => { D.kara = e.target.value; cizKartlar(); };
     if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
+    if ($('morMiktar')) $('morMiktar').onclick = () => kontrolDetay(K.satirlar.find(r => r.durum === 'MIKTAR'));
+    if ($('uyKapat')) $('uyKapat').onclick = () => { D.uyari = null; kayitKaydet(); ciz2(); };
+    cizKartlar();
   }
+
+  // Bir malzemenin ayrıntısı + "LEO'da düzelttim" düğmeleri. Düzeltince sıradaki hataya geçilir.
   function kontrolDetay(r) {
-    const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', MIKTAR: 'Formlardaki bazı miktarlar okunamadı (Excel’de sayı yerine yazı ya da boş). Toplam eksik olabilir; elle kontrol et.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
-    sayfaAc(`<div style="display:flex;gap:8px;align-items:center">${kEtiket(r)}</div>
-      <div style="font-weight:600;font-size:19px;margin-top:8px">${esc(r.ad)}</div>
-      <div class="sm">${r.jd ? 'JD kodu ' + esc(r.jd) : r.parcalar.length ? 'Formda JD kodu yazılmamış' : ''}</div>
-      <div class="sm" style="margin-top:4px">${ACK[r.durum]}</div>
-      <div class="sha" style="margin-left:2px">LEO siparişi</div>
-      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod || x.jd ? '<div class="sm">' + [x.jd ? 'JD ' + esc(x.jd) : '', x.kod ? 'LEO kodu ' + esc(x.kod) : ''].filter(Boolean).join(' · ') + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
-      ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
+    if (!r) return;
+    const sira = D.K.satirlar.filter(sorunluMu).map(x => x.kok), yer = sira.indexOf(r.kok);
+    const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: "LEO'da formlardan " + r.fark + ' fazla sipariş var.', EKSIK: "LEO'da formlardan " + (-r.fark) + ' eksik sipariş var.', SIPARISTE_YOK: "Formlarda isteniyor ama LEO siparişinde yok.", FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', MIKTAR: 'Formlardaki bazı miktarlar okunamadı (Excel’de sayı yerine yazı ya da boş). Önce aşağıdan miktarı gir.', BIRIM: 'Birimleri elle kontrol et.', DUZELTILDI: '' };
+    const d = r.duz, ne = d && ({ adet: "LEO'da " + (r.siparis.length ? r.sToplam : '—') + ' → ' + d.yeni + ' yaptın', eklendi: "LEO'ya " + d.yeni + ' ekledin', cikarildi: "LEO'dan çıkardın", formaEkle: 'Forma eklendi (' + r.sToplam + ')' })[d.tur];
+    let dugmeler = '';
+    if (r.durum === 'EKSIK' || r.durum === 'FAZLA') dugmeler = `<button class="tus3 t-g" data-dz="adet|${r.toplam}">✓ LEO'da düzelttim → ${r.toplam}</button><button class="tus3 t-b" data-yaz="adet">Başka adet yaz</button>`;
+    else if (r.durum === 'SIPARISTE_YOK') dugmeler = `<button class="tus3 t-g" data-dz="eklendi|${r.toplam}">✓ LEO'ya ekledim (${r.toplam})</button><button class="tus3 t-b" data-yaz="eklendi">Başka adet yaz</button>`;
+    else if (r.durum === 'FORMDA_YOK') dugmeler = `<button class="tus3 t-g" data-dz="cikarildi|0">✓ LEO'dan çıkardım</button><button class="tus3 t-b" data-dz="formaEkle|">Forma ekle (${r.sToplam})</button>`;
+    else if (r.durum === 'DUZELTILDI') dugmeler = `<div class="sm" style="margin:4px 4px 0">${esc(zamanYaz(d.zaman))} · ${esc(ne)}</div><button class="tus3 t-r" id="geriAl">Geri al</button>`;
+    sayfaAc(`${yer >= 0 ? `<div class="hsira">Hata ${yer + 1} / ${sira.length}</div>` : ''}
+      ${kartHtml(r, true)}
+      ${ACK[r.durum] ? `<div class="sm" style="margin:2px 4px 0">${ACK[r.durum]}</div>` : ''}
+      ${dugmeler ? `<div class="sha" style="margin-left:2px">${r.durum === 'DUZELTILDI' ? 'Yaptığın düzeltme' : "LEO'da düzelttin mi?"}</div>${dugmeler}` : ''}
+      ${yer >= 0 && sira.length > 1 ? `<button class="lb" id="sonraki" style="display:block;width:100%;margin-top:14px">Bunu atla, sıradaki hata ›</button>` : ''}
       <div class="sha" style="margin-left:2px">İstek formları</div>
       <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
       ${r.parcalar.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${esc(miktarYaz(r))}</span></div>` : ''}</div>
+      <div class="sha" style="margin-left:2px">LEO siparişi</div>
+      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod || x.jd ? '<div class="sm">' + [x.jd ? 'JD ' + esc(x.jd) : '', x.kod ? 'LEO kodu ' + esc(x.kod) : ''].filter(Boolean).join(' · ') + '</div>' : ''}</div><span>${x.miktar}${x.birim ? ' ' + esc(x.birim) : ''}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
+      ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
       ${eklerHtml(r)}
       <button class="lb" id="kKapat" style="display:block;width:100%;margin-top:20px">Kapat</button>`);
+    // Düzeltmeyi kaydet, sıradaki hataya geç (listede bundan sonra gelen ve hâlâ hatalı olan ilk malzeme).
+    const sonrakiAc = () => {
+      const yeni = D.K ? D.K.satirlar.filter(sorunluMu) : [];
+      if (!yeni.length) { sayfaKapat(); toast('Hata kalmadı.'); return; }
+      const kalan = new Set(yeni.map(x => x.kok));
+      const sonra = sira.slice(yer + 1).concat(sira.slice(0, Math.max(yer, 0))).find(k => kalan.has(k) && k !== r.kok);
+      kontrolDetay(D.K.satirlar.find(x => x.kok === (sonra || yeni[0].kok)));
+    };
+    const kaydet = (tur, yeni) => {
+      D.duz = D.duz || {};
+      D.duz[r.kok] = { tur, eski: r.siparis.length ? r.sToplam : null, yeni: tur === 'formaEkle' ? null : yeni, zaman: Date.now(), ad: r.ad };
+      kayitKaydet(); hesapla(); toast('Düzeltildi.');
+      sonrakiAc();
+    };
+    $('st').querySelectorAll('[data-dz]').forEach(e => e.onclick = () => { const [t, v] = e.dataset.dz.split('|'); kaydet(t, v === '' ? null : Number(v)); });
+    $('st').querySelectorAll('[data-yaz]').forEach(e => e.onclick = () => {
+      const v = prompt(r.ad + "\nLEO'da kaç adet yaptın?", String(r.toplam));
+      if (v == null) return;
+      const o = SK.miktarOku(v);
+      if (o.okunamadi) return toast('Sayı yazmalısın, ör. 36');
+      kaydet(e.dataset.yaz, o.m);
+    });
+    if ($('geriAl')) $('geriAl').onclick = () => { delete D.duz[r.kok]; kayitKaydet(); hesapla(); toast('Geri alındı.'); kontrolDetay(D.K.satirlar.find(x => x.kok === r.kok)); };
+    if ($('sonraki')) $('sonraki').onclick = sonrakiAc;
     ayirKur(r); girKur();
     $('kKapat').onclick = sayfaKapat;
   }

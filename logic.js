@@ -193,7 +193,7 @@
         if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle });
       }
     }
-    for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '' });
+    for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '', birimHam: k.birimHam || '' });
     // Kodsuz satır ya da LEO satırının adı, tek bir JD malzemesinin formdaki adıyla harfi harfine aynıysa
     // (büyük-küçük harf, boşluk, Türkçe harf farkı hariç) sormadan o malzemeye bağlanır ("Ayır" denmediyse).
     const hepsi = [...G.values()], jdGrup = hepsi.filter(grupKodlu);
@@ -321,7 +321,7 @@
       birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
       parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle })),
       okunamayan: f.filter(x => x.okunamadi).length,
-      siparis: s.map(x => ({ ad: x.ad, kod: x.kod, jd: x.jd || '', miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
+      siparis: s.map(x => ({ ad: x.ad, kod: x.kod, jd: x.jd || '', birim: x.birimHam || '', miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };
   }
 
@@ -335,20 +335,49 @@
 
   // LEO siparişi ile formların karşılaştırması (malzeme malzeme).
   // durum: DOGRU, FAZLA (siparişte formlardan çok), EKSIK (az), SIPARISTE_YOK, FORMDA_YOK, BIRIM (formlarda birimler karışık).
-  function kontrol(G, ayar) {
+  // 0.16: duz = kullanıcının "LEO'da düzelttim" kayıtları (grup köküne göre):
+  //   { tur: 'adet' | 'eklendi' | 'cikarildi' | 'formaEkle', eski, yeni, zaman }. yeni = LEO'da olması gereken adet (formaEkle'de yok).
+  // Düzeltilen satırın durumu DUZELTILDI olur (okunamayan miktar varsa önce o çözülmeli; zaten doğruysa DOGRU kalır).
+  // Sıralama: okunamayan miktar, sonra farkı büyük olan önce (Siparişte yok = form toplamı, Formda yok = LEO adedi).
+  function hamDurum(o) {
+    const fark = o.sToplam - o.toplam;
+    if (!o.siparis.length) return 'SIPARISTE_YOK';
+    if (!o.parcalar.length) return 'FORMDA_YOK';
+    if (o.okunamayan) return 'MIKTAR';
+    if (o.karisik) return 'BIRIM';
+    return fark === 0 ? 'DOGRU' : fark > 0 ? 'FAZLA' : 'EKSIK';
+  }
+  function kontrol(G, ayar, duz) {
+    duz = duz || {};
     const satirlar = G.map(g => {
-      const o = ozet(g, ayar);
-      let durum, fark = o.sToplam - o.toplam;
-      if (!o.siparis.length) durum = 'SIPARISTE_YOK';
-      else if (!o.parcalar.length) durum = 'FORMDA_YOK';
-      else if (o.okunamayan) durum = 'MIKTAR';
-      else if (o.karisik) durum = 'BIRIM';
-      else durum = fark === 0 ? 'DOGRU' : fark > 0 ? 'FAZLA' : 'EKSIK';
-      return Object.assign(o, { durum, fark });
+      const o = ozet(g, ayar), ham = hamDurum(o), d = duz[o.kok];
+      const fark = o.sToplam - o.toplam;
+      const durum = d && ham !== 'DOGRU' && ham !== 'MIKTAR' ? 'DUZELTILDI' : ham;
+      const agirlik = ham === 'SIPARISTE_YOK' ? o.toplam : ham === 'FORMDA_YOK' ? o.sToplam : Math.abs(fark);
+      return Object.assign(o, { durum, ham, fark, agirlik, duz: durum === 'DUZELTILDI' ? d : null });
     });
-    const SIRA = ['MIKTAR', 'SIPARISTE_YOK', 'FORMDA_YOK', 'FAZLA', 'EKSIK', 'BIRIM', 'DOGRU'];
-    satirlar.sort((a, b) => (SIRA.indexOf(a.durum) - SIRA.indexOf(b.durum)) || a.ad.localeCompare(b.ad, 'tr'));
-    return { satirlar, sorunlu: satirlar.filter(x => x.durum !== 'DOGRU').length };
+    const grup = r => r.durum === 'MIKTAR' ? 0 : r.durum === 'DUZELTILDI' ? 2 : r.durum === 'DOGRU' ? 3 : 1;
+    satirlar.sort((a, b) => (grup(a) - grup(b)) || (grup(a) === 1 ? b.agirlik - a.agirlik : 0) || a.ad.localeCompare(b.ad, 'tr'));
+    const say = d => satirlar.filter(x => x.durum === d).length;
+    return { satirlar, sorunlu: satirlar.filter(x => x.durum !== 'DOGRU' && x.durum !== 'DUZELTILDI').length, duzeltildi: say('DUZELTILDI'), dogru: say('DOGRU') };
+  }
+
+  // LEO listesi tekrar yüklenince "düzelttim" kayıtları yeni listeyle karşılaştırılır.
+  // Tutan: LEO'daki adet = kullanıcının yazdığı. Form toplamıyla da aynıysa kayıt silinir (satır zaten Doğru), değilse onaylı kalır.
+  // Tutmayan: kayıt silinir (hata geri döner) ve listelenir. "Forma ekle" LEO'yla ilgili değil, kalır.
+  function duzeltmeKontrol(G, ayar, duz) {
+    const kalan = {}, tutan = [], tutmayan = [];
+    const ozetler = new Map(G.map(g => [g.kok, ozet(g, ayar)]));
+    for (const kok in duz || {}) {
+      const d = duz[kok], o = ozetler.get(kok);
+      if (d.tur === 'formaEkle') { kalan[kok] = d; continue; }
+      const ger = o ? o.sToplam : 0, ad = o ? o.ad : (d.ad || kok);
+      if (ger === d.yeni) {
+        tutan.push({ ad, yeni: d.yeni });
+        if (!o || d.yeni !== o.toplam || o.okunamayan) kalan[kok] = Object.assign({}, d, { dogrulandi: true });
+      } else tutmayan.push({ kok, ad, yeni: d.yeni, ger });
+    }
+    return { kalan, tutan, tutmayan };
   }
 
   // ---------- LEO sipariş çıktısı ----------
@@ -396,6 +425,6 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { kodlu, miktarOku, formBolumu, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  const SK = { kodlu, miktarOku, formBolumu, formlariOku, siparisOku, kontrol, duzeltmeKontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);

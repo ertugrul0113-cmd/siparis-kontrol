@@ -24,6 +24,16 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
 
 - 0.15 (11.12.2026, kullanıcının gerçek LEO listesi görüldü): sütunlar **JD Edwards Kodu | * Ürün Adı | * Miktar ("1,00") | Talep Ölçü Birim Kodu**, LEO kodu sütunu yok; 95 satırın hepsi okunuyor. "Birim Kodu" birim sayılır, LEO kodu sanılmaz. LEO çıktısı sayfa boyutunu A1:XFD1048576 yazıyor; uygulama artık bütün Excel sayfalarını sadece dolu hücrelere göre okur (yoksa telefon donardı).
 
+- 0.16 (11.12.2026, kullanıcı isteği; örnek resim onaylandı): **Kontrol'de "LEO'da düzelttim"**. Kullanıcı hatayı iş bilgisayarında LEO'da elle düzeltir, uygulamada işaretler (A yolu; LEO'daki sipariş uygulamadan değişmez).
+  - Düğmeler: Eksik/Fazla → "✓ LEO'da düzelttim → (form toplamı)" ve "Başka adet yaz"; Siparişte yok → "✓ LEO'ya ekledim (form toplamı)" ve "Başka adet yaz"; Formda yok → "✓ LEO'dan çıkardım" ve "Forma ekle" (LEO adedi forma yazılmış sayılır). Miktarı okunamayan satırda önce "Miktarı gir".
+  - Düzeltilen satır **Düzeltildi** olur (yeşil, eski LEO adedi üstü çizili, "elle düzeltildi", Geri al). Düzeltmeler açık kayda (Geçmiş) yazılır.
+  - Düzeltince ayrıntı kapanmaz, **sıradaki hataya geçer** ("3 / 12"); hata kalmayınca söyler.
+  - Üstte kabarık kutular: Kalan hata / Düzeltildi / Doğru. Seçici: Sorunlu / Düzeltildi / Doğru / Tümü. **Arama** (ad ya da JD kodu). Sekme rozeti = kalan hata.
+  - Sıralama: okunamayan miktar en üstte, sonra **farkı büyük olan önce** (Siparişte yok = form toplamı, Formda yok = LEO adedi, Eksik/Fazla = fark).
+  - Okunamayan miktar ve cevaplanmamış "Bunlar aynı mı?" soruları listenin üstünde **mor uyarı kutusunda**.
+  - **LEO listesi tekrar yüklenince** "düzelttim" denenler yeni listeyle karşılaştırılır: tutanlar onaylanır, tutmayanlar kırmızı kutuda ("36 yaptım dedin, LEO'da hâlâ 30") gösterilir ve hata olarak geri döner. "Forma ekle" düzeltmeleri kalır.
+  - Görünüm: kartlar, kodlar (mavi), birim (gri), sayılar ve durum kutuları kabartmalı (gölge + ışık).
+
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
 - **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.
