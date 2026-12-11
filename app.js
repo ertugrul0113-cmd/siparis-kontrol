@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.10 · 11.12.2026';
+  const SURUM = '0.11 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -301,11 +301,11 @@
     const B = D.L;
     $('bdg').textContent = D.Q.length; $('bdg').hidden = !D.Q.length;
     if (!B) { T[1].innerHTML = '<div class="lt">Birleşik liste</div><div class="bos">İstek formlarını yükleyince birleşik liste burada görünür.</div>'; return; }
-    const tamam = B.toplam === B.kontrol;
+    const tamam = B.toplam === B.kontrol && !B.okunamayan;
     T[1].innerHTML = `<div class="lt">Birleşik liste</div>
       <div class="se">${IC.search}<input id="ara" placeholder="Malzeme, JD kodu ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
       ${D.Q.length ? `<div class="gr" style="margin-top:14px;background:var(--oB)"><button class="cl tp" id="soruAc1" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan aynı malzemeler ayrı satırlarda kalır</div></div>${IC.chev}</button></div>` : ''}
-      <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : 'TOPLAM TUTMUYOR'}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
+      <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : B.okunamayan ? 'KONTROL ET' : 'TOPLAM TUTMUYOR'}${B.okunamayan ? ' · <b>' + B.okunamayan + ' satırın miktarı okunamadı</b>' : ''}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
       <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>
       <div class="sh" id="mh"></div><div class="gr" id="ml"></div>
       <button class="pb" id="gonder2">${IC.mail}Mail ile gönder</button>`;
@@ -316,7 +316,7 @@
       $('ml').innerHTML = idx.map(i => {
         const r = B.satirlar[i];
         const bolumSay = new Set(r.parcalar.map(p => p.bolum)).size;
-        return `<div class="cl tp" data-i="${i}" style="align-items:flex-start"><div class="f1">${esc(r.ad)}<div class="sm">${r.jd ? 'JD ' + esc(r.jd) : '<span class="ip i-o">Kodsuz</span>'} · ${bolumSay} bölüm${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div></div><div style="max-width:45%"><div class="num">${esc(miktarYaz(r))}</div><div class="sm" style="text-align:right;word-break:break-all">${r.parcalar.length > 1 ? '= ' + r.parcalar.map(p => p.miktar).join('+') : 'tek satır'}</div></div>${IC.chev}</div>`;
+        return `<div class="cl tp" data-i="${i}" style="align-items:flex-start"><div class="f1">${esc(r.ad)}<div class="sm">${r.jd ? 'JD ' + esc(r.jd) : '<span class="ip i-o">Kodsuz</span>'} · ${bolumSay} bölüm${r.okunamayan ? ' <span class="ip i-r">⚠ Miktar okunamadı</span>' : ''}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div></div><div style="max-width:45%"><div class="num">${esc(miktarYaz(r))}</div><div class="sm" style="text-align:right;word-break:break-all">${r.parcalar.length > 1 ? '= ' + r.parcalar.map(p => p.miktar).join('+') : 'tek satır'}</div></div>${IC.chev}</div>`;
       }).join('') || '<div class="cl sm">Sonuç yok</div>';
       $('ml').querySelectorAll('[data-i]').forEach(e => e.onclick = () => malzemeAc(B.satirlar[+e.dataset.i]));
     };
@@ -327,6 +327,9 @@
   }
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
+  const parcaMiktar = p => p.okunamadi
+    ? `<span style="color:var(--rT);text-align:right">⚠ Okunamadı<div class="sm">Excel'de: ${p.miktarHam ? '"' + esc(p.miktarHam) + '"' : 'boş'}</div></span>`
+    : `<span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span>`;
   // Ekler: bu malzemeye bağlanmış kodsuz form adları ve LEO kodları; "Ayır" ile ayrılır.
   const ekEtiket = k => k.startsWith('L:') ? 'LEO kodu ' + k.slice(2) : 'Formda kodsuz';
   function eklerHtml(r) {
@@ -345,9 +348,9 @@
     sayfaAc(`<div style="font-weight:600;font-size:19px">${esc(r.ad)}</div>
       <div class="sm" style="margin-top:2px">${r.jd ? 'JD kodu ' + esc(r.jd) : '<span class="ip i-o">Formda JD kodu yazılmamış</span>'}</div>
       <div style="font-size:17px;margin-top:4px">${esc(miktarYaz(r))}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div>
-      ${r.karisik ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bölümler bu malzemeyi farklı birimlerle istemiş. Birimler birbirine çevrilmez ve toplanmaz; sipariş açarken kontrol et.</div>' : ''}
+      ${r.okunamayan ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bazı bölümlerin miktarı Excel’den okunamadı; toplama katılmadı. Aşağıda Excel’de ne yazdığı görünüyor.</div>' : ''}${r.karisik ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bölümler bu malzemeyi farklı birimlerle istemiş. Birimler birbirine çevrilmez ve toplanmaz; sipariş açarken kontrol et.</div>' : ''}
       <div class="sha" style="margin-left:2px">Bölümler</div>
-      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('')}</div>
+      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('')}</div>
       ${eklerHtml(r)}
       <div class="sha" style="margin-left:2px">Listede görünen ad</div>
       <div class="gr"><div class="cl"><input class="ti" id="yeniAd" style="padding:0" value="${esc(r.ad)}"><button class="lb" id="adKaydet">Kaydet</button></div>
@@ -362,7 +365,7 @@
   }
 
   // ---------- 2: Kontrol (LEO siparişi ↔ istek formları) ----------
-  const KD = { DOGRU: ['Doğru', 'g'], FAZLA: ['', 'r'], EKSIK: ['', 'o'], SIPARISTE_YOK: ['Siparişte yok', 'r'], FORMDA_YOK: ['Formda yok', 'r'], BIRIM: ['Birim kontrol', 'p'] };
+  const KD = { DOGRU: ['Doğru', 'g'], FAZLA: ['', 'r'], EKSIK: ['', 'o'], SIPARISTE_YOK: ['Siparişte yok', 'r'], FORMDA_YOK: ['Formda yok', 'r'], BIRIM: ['Birim kontrol', 'p'], MIKTAR: ['Miktar okunamadı', 'r'] };
   const kEtiket = r => `<span class="ip i-${KD[r.durum][1]}">${r.durum === 'FAZLA' ? r.fark + ' fazla' : r.durum === 'EKSIK' ? -r.fark + ' eksik' : KD[r.durum][0]}</span>`;
   function ciz2() {
     const K = D.K;
@@ -381,7 +384,7 @@
     if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
   }
   function kontrolDetay(r) {
-    const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
+    const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', MIKTAR: 'Formlardaki bazı miktarlar okunamadı (Excel’de sayı yerine yazı ya da boş). Toplam eksik olabilir; elle kontrol et.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
     sayfaAc(`<div style="display:flex;gap:8px;align-items:center">${kEtiket(r)}</div>
       <div style="font-weight:600;font-size:19px;margin-top:8px">${esc(r.ad)}</div>
       <div class="sm">${r.jd ? 'JD kodu ' + esc(r.jd) : r.parcalar.length ? 'Formda JD kodu yazılmamış' : ''}</div>
@@ -390,7 +393,7 @@
       <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod ? '<div class="sm">LEO kodu ' + esc(x.kod) + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
       ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
       <div class="sha" style="margin-left:2px">İstek formları</div>
-      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
+      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
       ${r.parcalar.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${esc(miktarYaz(r))}</span></div>` : ''}</div>
       ${eklerHtml(r)}
       <button class="lb" id="kKapat" style="display:block;width:100%;margin-top:20px">Kapat</button>`);
@@ -405,7 +408,7 @@
     const satir = [['JD Kod', 'Malzeme adı', 'Toplam', 'Birim', 'Bölümler', 'Not']];
     B.satirlar.forEach(r => r.birimler.forEach(b => {
       const bol = r.parcalar.filter(p => p.birim === b.birim).map(p => p.bolum + ' ' + p.miktar).join(', ');
-      const not = [r.karisik ? 'Birimler karışık: ' + miktarYaz(r) : '', r.yazilislar.length > 1 ? 'Formlarda: ' + r.yazilislar.join(' / ') : ''].filter(Boolean).join(' · ');
+      const not = [r.okunamayan ? 'MİKTAR OKUNAMADI: ' + r.parcalar.filter(p => p.okunamadi).map(p => p.bolum + (p.miktarHam ? ' "' + p.miktarHam + '"' : ' boş')).join(', ') : '', r.karisik ? 'Birimler karışık: ' + miktarYaz(r) : '', r.yazilislar.length > 1 ? 'Formlarda: ' + r.yazilislar.join(' / ') : ''].filter(Boolean).join(' · ');
       satir.push([r.jd ? Number(r.jd) : 'Kodsuz', r.ad, b.toplam, b.birim, bol, not]);
     }));
     const ws = XLSX.utils.aoa_to_sheet(satir); ws['!cols'] = [10, 40, 10, 8, 50, 40].map(w => ({ wch: w }));

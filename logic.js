@@ -25,6 +25,21 @@
     return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
   }
 
+  // Miktar hücresi: düz sayı, "400 ADET", "400 AD.", "1.000" (binlik), "400,00", "1.000,5", "2,5 KG".
+  // Okunamazsa ya da boşsa okunamadi=true döner; miktar sessizce 0 sayılmaz, ekranda uyarı çıkar.
+  function miktarOku(v) {
+    if (typeof v === 'number') return { m: v, birim: '', okunamadi: false };
+    const ham = String(v == null ? '' : v).trim();
+    const x = ham.match(/^(\d[\d.,\s]*?)\s*([A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü.\s]*)?$/);
+    if (!x) return { m: 0, birim: '', okunamadi: true };
+    let n = x[1].replace(/\s/g, '');
+    if (n.includes('.') && n.includes(',')) n = n.replace(/\./g, '').replace(',', '.');
+    else if (n.includes(',')) n = /^\d+,\d+$/.test(n) ? n.replace(',', '.') : '';
+    else if (/^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, '');
+    if (!/^\d+(\.\d+)?$/.test(n)) return { m: 0, birim: '', okunamadi: true };
+    return { m: Number(n), birim: x[2] ? birim(x[2]) : '', okunamadi: false };
+  }
+
   // ---------- İstek formları ----------
   function basliktaMi(satir) {
     const t = satir.map(sik).join('|');
@@ -65,11 +80,13 @@
       if (metin.includes('TALEBIYAPAN') || metin.includes('MALZEMEISTEKFORMU')) { f = null; continue; }
       const al = i => (i == null ? '' : row[i]);
       const ad = String(al(s.ad) || '').trim();
-      const m = sayi(al(s.miktar));
+      const ho = al(s.miktar), mo = miktarOku(ho);
       const jd = kod(al(s.jd)), leo = kod(al(s.leo));
-      if (!ad && !jd && !leo && isNaN(m)) continue;
+      if (!ad && !jd && !leo && mo.okunamadi) continue;
+      const bh = String(al(s.birim) || '').trim();
       f.kalemler.push({
-        kod: jd, jd, leo, ad, miktar: isNaN(m) ? 0 : m, birim: birim(al(s.birim)), birimHam: String(al(s.birim) || '').trim(),
+        kod: jd, jd, leo, ad, miktar: mo.m, okunamadi: mo.okunamadi, miktarHam: String(ho == null ? '' : ho).trim(),
+        birim: bh ? birim(bh) : mo.birim, birimHam: bh || mo.birim,
         bolumHam: String(al(s.bolum) || '').trim(), aciklama: String(al(s.aciklama) || '').trim(), satir: r + 1
       });
     }
@@ -139,7 +156,7 @@
       for (const k of f.kalemler) {
         const jd = 'jd' in k ? k.jd : k.kod;
         const ad = k.ad || (jd ? 'JD ' + jd : '');
-        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
+        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
       }
     }
     for (const k of siparis || []) koy(k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
@@ -263,7 +280,8 @@
       // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
       ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
       birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
-      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad })),
+      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam })),
+      okunamayan: f.filter(x => x.okunamadi).length,
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };
   }
@@ -273,7 +291,7 @@
     const satirlar = G.filter(g => !sadeceSiparis(g)).map(g => ozet(g, ayar))
       .sort((a, b) => (b.toplam - a.toplam) || a.ad.localeCompare(b.ad, 'tr'));
     const f = G.reduce((t, g) => t.concat(g.satirlar.filter(x => x.taraf === 'f')), []);
-    return { satirlar, kaynakSatir: f.length, toplam: f.reduce((t, x) => t + x.miktar, 0), kontrol: satirlar.reduce((t, x) => t + x.toplam, 0) };
+    return { satirlar, okunamayan: f.filter(x => x.okunamadi).length, kaynakSatir: f.length, toplam: f.reduce((t, x) => t + x.miktar, 0), kontrol: satirlar.reduce((t, x) => t + x.toplam, 0) };
   }
 
   // LEO siparişi ile formların karşılaştırması (malzeme malzeme).
@@ -284,11 +302,12 @@
       let durum, fark = o.sToplam - o.toplam;
       if (!o.siparis.length) durum = 'SIPARISTE_YOK';
       else if (!o.parcalar.length) durum = 'FORMDA_YOK';
+      else if (o.okunamayan) durum = 'MIKTAR';
       else if (o.karisik) durum = 'BIRIM';
       else durum = fark === 0 ? 'DOGRU' : fark > 0 ? 'FAZLA' : 'EKSIK';
       return Object.assign(o, { durum, fark });
     });
-    const SIRA = ['SIPARISTE_YOK', 'FORMDA_YOK', 'FAZLA', 'EKSIK', 'BIRIM', 'DOGRU'];
+    const SIRA = ['MIKTAR', 'SIPARISTE_YOK', 'FORMDA_YOK', 'FAZLA', 'EKSIK', 'BIRIM', 'DOGRU'];
     satirlar.sort((a, b) => (SIRA.indexOf(a.durum) - SIRA.indexOf(b.durum)) || a.ad.localeCompare(b.ad, 'tr'));
     return { satirlar, sorunlu: satirlar.filter(x => x.durum !== 'DOGRU').length };
   }
@@ -328,6 +347,6 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { kodlu, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  const SK = { kodlu, miktarOku, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);

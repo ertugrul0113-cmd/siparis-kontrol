@@ -12,6 +12,8 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
 - Birleşik listede her satırda JD kodu (yoksa turuncu "Kodsuz"), arama JD koduyla da yapılır. Mail Excel'i: JD Kod | Malzeme adı | Toplam | Birim | Bölümler | Not.
 - Ayarlar: "Bağlanan malzemeler" (LEO kodu / kodsuz ad → JD malzemesi) ve "Ayrı sayılan malzemeler". 0.7–0.9'da adla verilen "aynı" cevapları kodlu malzemelere bağlanmaz (eski anahtarlar adla kaldı); gerekirse yeniden sorulur.
 
+- 0.11 (11.12.2026, kullanıcının gerçek dosyası: YRD İŞLETMELER şeffaf dosya 400 adet listede 0 çıktı): miktar hücresi "400 ADET", "400 AD.", "1.000" (binlik), "400,00", "2,5 KG" gibi yazılmışsa da okunur; yazıdaki birim, Birim sütunu boşsa kullanılır. Okunamayan ya da boş miktar **sessizce 0 sayılmaz**: listede ve Kontrol'de kırmızı "⚠ Miktar okunamadı", ayrıntıda Excel'de ne yazdığı, mail Excel'inin Not sütununda "MİKTAR OKUNAMADI".
+
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
 - **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.
