@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.14 · 11.12.2026';
+  const SURUM = '0.15 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -67,6 +67,18 @@
   $('ov').onclick = () => { sayfaKapat(); ciz1(); };
 
   // ---------- Excel okuma ----------
+  // Bazı programların (LEO) Excel çıktısı sayfa boyutunu A1:XFD1048576 yazar; bütün sayfayı okumak telefonu dondurur.
+  // Aralık, gerçekten dolu hücrelere göre yeniden hesaplanır.
+  function gercekAralik(ws) {
+    let r1 = Infinity, c1 = Infinity, r2 = -1, c2 = -1;
+    for (const k in ws) {
+      if (k[0] === '!') continue;
+      const c = XLSX.utils.decode_cell(k);
+      if (c.r < r1) r1 = c.r; if (c.c < c1) c1 = c.c; if (c.r > r2) r2 = c.r; if (c.c > c2) c2 = c.c;
+    }
+    if (r2 < 0) delete ws['!ref'];
+    else ws['!ref'] = XLSX.utils.encode_range({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
+  }
   function tabloOku(dosya) {
     return dosya.arrayBuffer().then(buf => {
       const csv = /.csv$/i.test(dosya.name) ? SK.csvMetni(buf) : null;
@@ -74,6 +86,7 @@
       let satirlar = [];
       const bosSayfa = [];
       wb.SheetNames.forEach(n => {
+        gercekAralik(wb.Sheets[n]);
         const R = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true });
         const bas = wb.Sheets[n]['!ref'] ? XLSX.utils.decode_range(wb.Sheets[n]['!ref']).s.r : 0;
         R.forEach((r, i) => { r.sayfa = n; r.satirNo = bas + i + 1; });

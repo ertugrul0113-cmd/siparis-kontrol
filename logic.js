@@ -363,7 +363,10 @@
         const t = row.map(sik), b = {};
         t.forEach((x, i) => {
           if (!x) return;
-          if (b.jd == null && /JD/.test(x)) b.jd = i;
+          // Gerçek LEO çıktısı (11.12.2026): JD Edwards Kodu | * Ürün Adı | * Miktar | Talep Ölçü Birim Kodu.
+          // "Birim Kodu" birim sütunudur, LEO kodu sanılmamalı.
+          if (b.birim == null && /BIRIM/.test(x)) b.birim = i;
+          else if (b.jd == null && /JD/.test(x)) b.jd = i;
           else if (b.kod == null && /LEO/.test(x)) b.kod = i;
           else if (b.ad == null && /ISIM|ISMI|TANIM|ADI$|^AD$|URUN|MALZEMEADI|MALZEMECINSI/.test(x) && !/KOD/.test(x)) b.ad = i;
           else if (b.kod == null && /KOD|^NO$|MLZNO/.test(x)) b.kod = i;
@@ -376,7 +379,8 @@
       const al = i => (i == null || row[i] == null ? '' : row[i]);
       const jd = kod(al(s.jd)), ad = String(al(s.ad)).trim() || (jd ? 'JD ' + jd : ''), mo = miktarOku(al(s.miktar));
       if (!ad || mo.okunamadi) continue;
-      kalemler.push({ kod: String(al(s.kod)).trim(), jd, ad, miktar: mo.m, satir: row.satirNo || r + 1 });
+      const bh = String(al(s.birim)).trim();
+      kalemler.push({ kod: String(al(s.kod)).trim(), jd, ad, miktar: mo.m, birim: bh ? birim(bh) : mo.birim, birimHam: bh, satir: row.satirNo || r + 1 });
     }
     if (!s) throw new Error('Sipariş dosyasında "Ürün ismi" ve "Adet" başlıkları bulunamadı.');
     if (!kalemler.length) throw new Error('Sipariş dosyasında okunabilen satır yok.');

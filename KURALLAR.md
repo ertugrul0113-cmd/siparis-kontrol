@@ -20,7 +20,9 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
   - İstek formları kartında "Okunan formlar ve bölümler" (bölüm, sayfa, başladığı satır, malzeme sayısı, okunamayan miktar) ve dolu olup form bulunamayan sayfalar için kırmızı uyarı.
   - Okunamayan miktarın yanında "Miktarı gir": kullanıcı yazar, kayda (geçmişe) kaydedilir, "elle girildi · değiştir" olarak görünür.
 
-- 0.14 (11.12.2026, kullanıcı: "LEO listesinde de LEO kodu, JD kodu, ürün adı, miktar olacak; karşılaştırmayı ürün koduna göre yapalım"): LEO sipariş listesinde **JD kodu sütunu varsa karşılaştırma JD koduyla yapılır**: aynı JD kodu = aynı malzeme, sormadan. Yukarıdaki "LEO kodu JD ile karşılaştırılmaz" kuralı değişmedi: LEO kodu hâlâ JD'ye benzetilmez. JD kodu boş LEO satırı eskisi gibi adla eşleşir ya da sorulur. Başlıkta "JD" geçen sütun JD kodu, "LEO" geçen sütun LEO kodu sayılır. Gerçek LEO listesi henüz görülmedi.
+- 0.14 (11.12.2026, kullanıcı: "LEO listesinde de LEO kodu, JD kodu, ürün adı, miktar olacak; karşılaştırmayı ürün koduna göre yapalım"): LEO sipariş listesinde **JD kodu sütunu varsa karşılaştırma JD koduyla yapılır**: aynı JD kodu = aynı malzeme, sormadan. Yukarıdaki "LEO kodu JD ile karşılaştırılmaz" kuralı değişmedi: LEO kodu hâlâ JD'ye benzetilmez. JD kodu boş LEO satırı eskisi gibi adla eşleşir ya da sorulur. Başlıkta "JD" geçen sütun JD kodu, "LEO" geçen sütun LEO kodu sayılır.
+
+- 0.15 (11.12.2026, kullanıcının gerçek LEO listesi görüldü): sütunlar **JD Edwards Kodu | * Ürün Adı | * Miktar ("1,00") | Talep Ölçü Birim Kodu**, LEO kodu sütunu yok; 95 satırın hepsi okunuyor. "Birim Kodu" birim sayılır, LEO kodu sanılmaz. LEO çıktısı sayfa boyutunu A1:XFD1048576 yazıyor; uygulama artık bütün Excel sayfalarını sadece dolu hücrelere göre okur (yoksa telefon donardı).
 
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
