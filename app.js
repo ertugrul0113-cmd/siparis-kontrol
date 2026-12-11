@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.16 · 11.12.2026';
+  const SURUM = '0.17 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -370,7 +370,7 @@
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
   const parcaMiktar = p => p.okunamadi
     ? `<span style="color:var(--rT);text-align:right">⚠ Okunamadı<div class="sm">Excel'de: ${p.miktarHam ? '"' + esc(p.miktarHam) + '"' : 'boş'}</div><button class="lb" data-gir="${p.form}|${p.satir}" style="margin-top:4px">Miktarı gir</button></span>`
-    : `<span style="text-align:right">${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}${p.elle ? `<div class="sm">elle girildi · <button class="lb" data-gir="${p.form}|${p.satir}" style="font-size:13px">değiştir</button></div>` : ''}</span>`;
+    : `<span style="text-align:right">${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}${p.elle ? `<div class="sm">elle girildi · <button class="lb" data-gir="${p.form}|${p.satir}" style="font-size:13px">değiştir</button></div>` : ''}${p.yerDegisti ? '<div class="sm" style="color:var(--oT)">Formda Miktar ile Birim yer değiştirmiş yazılmış</div>' : ''}</span>`;
   // Okunamayan miktarı kullanıcı elle girer; kayda yazılır (geçmişte de kalır).
   function girKur() {
     $('st').querySelectorAll('[data-gir]').forEach(e => e.onclick = () => {

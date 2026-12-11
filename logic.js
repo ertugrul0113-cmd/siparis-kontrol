@@ -110,14 +110,22 @@
       if (metin.includes('TALEBIYAPAN') || metin.includes('MALZEMEISTEKFORMU')) { f = null; sonBit = r; continue; }
       const al = i => (i == null ? '' : row[i]);
       const ad = String(al(s.ad) || '').trim();
-      const ho = al(s.miktar), mo = miktarOku(ho);
+      let ho = al(s.miktar), mo = miktarOku(ho);
       const jd = kod(al(s.jd)), leo = kod(al(s.leo));
+      let bh = String(al(s.birim) == null ? '' : al(s.birim)).trim();
+      // 0.17 (kullanıcının gerçek dosyası, YRD İŞLETMELER): Miktar ve Birim sütunları yer değiştirmiş yazılmış olabilir
+      // (Birim'de "400", Miktar'da "Adet"). Miktar okunamıyor, Birim hücresi sadece sayıysa ve Miktar'da sayı yoksa yer değiştirilir.
+      let yerDegisti = false;
+      const hoY = String(ho == null ? '' : ho).trim();
+      if (mo.okunamadi && hoY && !/\d/.test(hoY) && /^\d[\d.,]*$/.test(bh)) {
+        const mb = miktarOku(bh);
+        if (!mb.okunamadi) { mo = mb; ho = bh; bh = hoY; yerDegisti = true; }
+      }
       if (!ad && !jd && !leo && mo.okunamadi) continue;
-      const bh = String(al(s.birim) || '').trim();
       f.kalemler.push({
         kod: jd, jd, leo, ad, miktar: mo.m, okunamadi: mo.okunamadi, miktarHam: String(ho == null ? '' : ho).trim(),
-        birim: bh ? birim(bh) : mo.birim, birimHam: bh || mo.birim,
-        bolumHam: String(al(s.bolum) || '').trim(), aciklama: String(al(s.aciklama) || '').trim(), satir: r + 1
+        birim: bh ? birim(bh) : mo.birim, birimHam: bh || mo.birim, yerDegisti,
+        bolumHam: String(al(s.bolum) || '').trim(), aciklama: String(al(s.aciklama) || '').trim(), satir: row.satirNo || r + 1
       });
     }
     return formlar.filter(x => x.kalemler.length);
@@ -190,7 +198,7 @@
       for (const k of f.kalemler) {
         const jd = 'jd' in k ? k.jd : k.kod;
         const ad = k.ad || (jd ? 'JD ' + jd : '');
-        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle });
+        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle, yerDegisti: !!k.yerDegisti });
       }
     }
     for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '', birimHam: k.birimHam || '' });
@@ -319,7 +327,7 @@
       // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
       ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
       birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
-      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle })),
+      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle, yerDegisti: x.yerDegisti })),
       okunamayan: f.filter(x => x.okunamadi).length,
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, jd: x.jd || '', birim: x.birimHam || '', miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };

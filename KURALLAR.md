@@ -34,6 +34,8 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
   - **LEO listesi tekrar yüklenince** "düzelttim" denenler yeni listeyle karşılaştırılır: tutanlar onaylanır, tutmayanlar kırmızı kutuda ("36 yaptım dedin, LEO'da hâlâ 30") gösterilir ve hata olarak geri döner. "Forma ekle" düzeltmeleri kalır.
   - Görünüm: kartlar, kodlar (mavi), birim (gri), sayılar ve durum kutuları kabartmalı (gölge + ışık).
 
+- 0.17 (11.12.2026, kullanıcının gerçek form dosyası görüldü: NİSAN MALZEME İSTEK FORMU.XLS, tek sayfa, 26 form, 155 satır): YRD İŞLETMELER okunmuyordu çünkü o formda **Miktar ile Birim sütunları yer değiştirmiş yazılmış** (Birim'de 400, Miktar'da "Adet"). Artık Miktar okunamıyor, Miktar'da sayı yok ve Birim hücresi sadece sayıysa ikisi yer değiştirilir; ayrıntıda turuncu "Formda Miktar ile Birim yer değiştirmiş yazılmış" yazar. Gerçek dosyayla gerçek LEO listesi karşılaştırıldı: 155 satırın hepsi okundu, 82 doğru, 17 sorunlu (bazıları aynı malzemenin formda ve LEO'da farklı JD koduyla yazılması, ör. çamaşır suyu 130277 / 197853).
+
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
 - **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.
