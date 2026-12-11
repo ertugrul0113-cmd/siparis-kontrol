@@ -2,6 +2,16 @@
 
 Kullanıcıyla adım adım konuşularak kararlaştırılan kurallar (10.11.2026). Uygulamayı değiştirmeden önce bunları oku; burada yazan bir kararı kullanıcıya sormadan değiştirme.
 
+## 0.10 (11.12.2026): tekrar koda göre, kullanıcı kararı
+Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok hata çıktı, kod üzerinden gidelim". Aşağıdaki 0.7 kurallarından **adla birleştirme** kısmının yerine geçer; geçmiş, Kontrol, mail, fotoğraf aynen kalır.
+- Formlarda **sadece JD ADVERS kodu** esas alınır. LEO sütunu hiç kullanılmaz (aynı ürünün JD ve LEO kodu farklıdır).
+- **Aynı JD kodu = aynı malzeme**, adı nasıl yazılmış olursa olsun; sormadan birleşir. **Farklı JD kodu = farklı malzeme**; adları benzese de birleşmez, sorulmaz. İki farklı JD kodlu malzeme el ile de birleştirilemez.
+- JD kodu boş form satırı ("Kodsuz") adına göre gruplanır. Formdaki bir JD malzemesinin adıyla harfi harfine aynıysa (büyük-küçük harf, boşluk, Türkçe harf farkı hariç) sormadan ona bağlanır; benziyorsa "Bunlar aynı malzeme mi?" sorulur, cevap hatırlanır.
+- **LEO siparişindeki Kod LEO programının kodudur**, JD koduyla karşılaştırılmaz. LEO satırı formdaki adla birebir aynıysa sormadan bağlanır; benziyorsa sorulur. Cevap **LEO koduna** hatırlanır: gelecek ay aynı LEO kodu sormadan aynı JD malzemesine gider. LEO'da kodu boş satır adıyla eşleşir.
+- Yanlış bağlanan kodsuz ad ya da LEO kodu malzeme ayrıntısında ve Kontrol ayrıntısında "Bu malzemeye bağlananlar" altında "Ayır" ile ayrılır, bir daha bağlanmaz.
+- Birleşik listede her satırda JD kodu (yoksa turuncu "Kodsuz"), arama JD koduyla da yapılır. Mail Excel'i: JD Kod | Malzeme adı | Toplam | Birim | Bölümler | Not.
+- Ayarlar: "Bağlanan malzemeler" (LEO kodu / kodsuz ad → JD malzemesi) ve "Ayrı sayılan malzemeler". 0.7–0.9'da adla verilen "aynı" cevapları kodlu malzemelere bağlanmaz (eski anahtarlar adla kaldı); gerekirse yeniden sorulur.
+
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
 - **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.
@@ -10,7 +20,7 @@ Kullanıcıyla adım adım konuşularak kararlaştırılan kurallar (10.11.2026)
   - LEO'daki ad resmi ad: eşleşen malzeme listede LEO adıyla görünür (kullanıcı kendisi ad seçmediyse).
   - Sayı kuralı: sayılar **çelişirse** (1 kg / 5 kg) sorulmaz; bir adın sayıları ötekinde de varsa ("A4" / "A4 80 GR") sorulabilir.
 - **Geçmiş** (09.12.2026, kullanıcı isteği; önceki "karşılaştırma geçmişi saklanmaz" kararının yerine): her form yüklemesi tarihiyle telefonda saklanır (`siparis-kontrol-gecmis-v1`), LEO siparişi aynı kayda eklenir. İstek formları sekmesinde Geçmiş listesi (ay adı, tarih, dosya, LEO siparişi ✓): dokununca açılır, Sil ile silinir (geri alınamaz). Formlarda "Kapat" kaydı silmez. Safari verileri silinirse geçmiş de gider.
-- **Birleşik liste formlardan, malzeme adına göre** yapılır; kodlara bakılmaz.
+- ~~**Birleşik liste formlardan, malzeme adına göre** yapılır; kodlara bakılmaz.~~ 0.10'da değişti: JD koduna göre (yukarıda).
   - Büyük-küçük harf, boşluk, noktalama ve Türkçe harf farkı olan adlar kendiliğinden aynı sayılır ("Çaykur çay 1kg" = "ÇAYKUR ÇAY 1 KG").
   - Benzeyen adlar için "Bunlar aynı malzeme mi?" sorulur (A yolu, kullanıcı seçti). Aynı olanlar işaretli bırakılır, olmayanların işareti kaldırılır. Cevaplar hatırlanır; gelecek ay aynı adlar sorulmaz. "Sonra sor" sadece o yüklemede geçerli.
   - Güvenlik: addaki sayılar çelişiyorsa (1 kg / 5 kg) asla sorulmaz ve birleşmez. Ana kelime/marka ortak değilse (Pril / Fairy, Lipton / Çaykur) sorulmaz. Benzerlik eşiği `ESIK` (logic.js).

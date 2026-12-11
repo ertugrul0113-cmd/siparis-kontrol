@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.9 · 09.12.2026';
+  const SURUM = '0.10 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -115,7 +115,11 @@
     const B = new Map(); g.satirlar.forEach(s => B.set(s.bolum, (B.get(s.bolum) || []).concat(s.miktar + (s.birim ? ' ' + s.birim : ''))));
     return [...B.entries()].map(([b, m]) => esc(b) + ' ' + esc(m.join('+'))).join(' · ');
   };
-  const grupAdlari = g => [...g.anahtarlar.values()].map(esc).join(' <span class="sm">/</span> ');
+  const grupAdlari = g => {
+    const adlar = [...new Set(g.satirlar.map(x => x.ad))].map(esc).join(' <span class="sm">/</span> ');
+    const k = SK.kodlu(g.kok) ? 'JD ' + g.kok.slice(2) : g.satirlar.every(x => x.taraf === 's') ? 'LEO ' + (g.satirlar[0].kod || '') : 'Kodsuz';
+    return `<span class="ip i-${SK.kodlu(g.kok) ? 'b' : g.satirlar.every(x => x.taraf === 's') ? 'n' : 'o'}" style="margin-right:6px">${esc(k)}</span>${adlar}`;
+  };
   function soruGoster() {
     const q = D.Q[0];
     if (!q) { sayfaKapat(); sekme(D.sip ? 2 : 1); toast(D.sip ? 'Sorular bitti. Kontrol hazır.' : 'Sorular bitti. Birleşik liste hazır.'); return; }
@@ -140,7 +144,7 @@
     dugme();
     $('qTamam').onclick = () => {
       const ayni = q.adaylar.filter((a, i) => secili[i]).map(a => a.grup), ayri = q.adaylar.filter((a, i) => !secili[i]).map(a => a.grup);
-      if (ayni.length) SK.ayniYap(ayar, q.merkez, ayni);
+      if (ayni.length && !SK.ayniYap(ayar, q.merkez, ayni)) return toast('Farklı JD kodlu iki malzeme birleştirilemez. Sadece birini işaretle.');
       ayri.forEach(g => SK.ayriYap(ayar, q.merkez, g));
       ayarKaydet(); hesapla(); soruGoster();
     };
@@ -299,7 +303,7 @@
     if (!B) { T[1].innerHTML = '<div class="lt">Birleşik liste</div><div class="bos">İstek formlarını yükleyince birleşik liste burada görünür.</div>'; return; }
     const tamam = B.toplam === B.kontrol;
     T[1].innerHTML = `<div class="lt">Birleşik liste</div>
-      <div class="se">${IC.search}<input id="ara" placeholder="Malzeme ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
+      <div class="se">${IC.search}<input id="ara" placeholder="Malzeme, JD kodu ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
       ${D.Q.length ? `<div class="gr" style="margin-top:14px;background:var(--oB)"><button class="cl tp" id="soruAc1" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan aynı malzemeler ayrı satırlarda kalır</div></div>${IC.chev}</button></div>` : ''}
       <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : 'TOPLAM TUTMUYOR'}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
       <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>
@@ -307,12 +311,12 @@
       <button class="pb" id="gonder2">${IC.mail}Mail ile gönder</button>`;
     const cizListe = () => {
       const q = SK.sik(D.ara);
-      const idx = B.satirlar.map((r, i) => i).filter(i => !q || [B.satirlar[i].ad].concat(B.satirlar[i].yazilislar, B.satirlar[i].parcalar.map(p => p.bolum)).some(x => SK.sik(x).includes(q)));
+      const idx = B.satirlar.map((r, i) => i).filter(i => !q || [B.satirlar[i].ad, B.satirlar[i].jd].concat(B.satirlar[i].yazilislar, B.satirlar[i].parcalar.map(p => p.bolum)).some(x => SK.sik(x).includes(q)));
       $('mh').textContent = q ? idx.length + ' sonuç' : 'Toplam adede göre · ayrıntı için dokun';
       $('ml').innerHTML = idx.map(i => {
         const r = B.satirlar[i];
         const bolumSay = new Set(r.parcalar.map(p => p.bolum)).size;
-        return `<div class="cl tp" data-i="${i}" style="align-items:flex-start"><div class="f1">${esc(r.ad)}<div class="sm">${bolumSay} bölüm${r.yazilislar.length > 1 ? ' · ' + r.yazilislar.length + ' farklı yazılış' : ''}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div></div><div style="max-width:45%"><div class="num">${esc(miktarYaz(r))}</div><div class="sm" style="text-align:right;word-break:break-all">${r.parcalar.length > 1 ? '= ' + r.parcalar.map(p => p.miktar).join('+') : 'tek satır'}</div></div>${IC.chev}</div>`;
+        return `<div class="cl tp" data-i="${i}" style="align-items:flex-start"><div class="f1">${esc(r.ad)}<div class="sm">${r.jd ? 'JD ' + esc(r.jd) : '<span class="ip i-o">Kodsuz</span>'} · ${bolumSay} bölüm${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div></div><div style="max-width:45%"><div class="num">${esc(miktarYaz(r))}</div><div class="sm" style="text-align:right;word-break:break-all">${r.parcalar.length > 1 ? '= ' + r.parcalar.map(p => p.miktar).join('+') : 'tek satır'}</div></div>${IC.chev}</div>`;
       }).join('') || '<div class="cl sm">Sonuç yok</div>';
       $('ml').querySelectorAll('[data-i]').forEach(e => e.onclick = () => malzemeAc(B.satirlar[+e.dataset.i]));
     };
@@ -323,28 +327,37 @@
   }
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
+  // Ekler: bu malzemeye bağlanmış kodsuz form adları ve LEO kodları; "Ayır" ile ayrılır.
+  const ekEtiket = k => k.startsWith('L:') ? 'LEO kodu ' + k.slice(2) : 'Formda kodsuz';
+  function eklerHtml(r) {
+    return r.ekler.length ? `<div class="sha" style="margin-left:2px">Bu malzemeye bağlananlar</div><div class="sm" style="margin:0 4px 8px">Yanlış bağlanmış olanı "Ayır" ile ayrı malzeme yapabilirsin; bir daha bağlanmaz.</div>
+      <div class="gr">${r.ekler.map(e => `<div class="cl" style="font-size:15px"><div class="f1">${esc(e.ad)}<div class="sm">${ekEtiket(e.anahtar)}</div></div><button class="sil" data-ayir="${esc(e.anahtar)}">Ayır</button></div>`).join('')}</div>` : '';
+  }
+  function ayirKur(r) {
+    $('st').querySelectorAll('[data-ayir]').forEach(e => e.onclick = () => {
+      const ek = r.ekler.find(x => x.anahtar === e.dataset.ayir);
+      if (!confirm('"' + ek.ad + '" bu malzemeden ayrılsın mı? Bir daha bağlanmaz.')) return;
+      SK.ayir(ayar, ek.anahtar, true, r.kok); ayarKaydet(); sayfaKapat(); hesapla(); toast('Ayrıldı.');
+    });
+  }
   function malzemeAc(r) {
-    const yaz = new Map(); r.parcalar.forEach(p => { const k = SK.adAnahtar(p.ad); if (!yaz.has(k)) yaz.set(k, p.ad); });
+    const adlar = [...new Set(r.yazilislar.concat(r.leoAd ? [r.leoAd] : []))].filter(a => a !== r.ad);
     sayfaAc(`<div style="font-weight:600;font-size:19px">${esc(r.ad)}</div>
+      <div class="sm" style="margin-top:2px">${r.jd ? 'JD kodu ' + esc(r.jd) : '<span class="ip i-o">Formda JD kodu yazılmamış</span>'}</div>
       <div style="font-size:17px;margin-top:4px">${esc(miktarYaz(r))}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div>
       ${r.karisik ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bölümler bu malzemeyi farklı birimlerle istemiş. Birimler birbirine çevrilmez ve toplanmaz; sipariş açarken kontrol et.</div>' : ''}
       <div class="sha" style="margin-left:2px">Bölümler</div>
-      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}${yaz.size > 1 ? '<div class="sm">' + esc(p.ad) + '</div>' : ''}</div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('')}</div>
-      ${yaz.size > 1 ? `<div class="sha" style="margin-left:2px">Aynı sayılan yazılışlar</div><div class="sm" style="margin:0 4px 8px">Yanlış birleşmiş bir yazılışı "Ayır" ile ayrı malzeme yapabilirsin; bir daha birleştirilmez.</div>
-        <div class="gr">${[...yaz.entries()].map(([k, ad]) => `<div class="cl" style="font-size:15px"><span class="f1">${esc(ad)}</span><button class="sil" data-ayir="${esc(k)}">Ayır</button></div>`).join('')}</div>` : ''}
+      <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('')}</div>
+      ${eklerHtml(r)}
       <div class="sha" style="margin-left:2px">Listede görünen ad</div>
       <div class="gr"><div class="cl"><input class="ti" id="yeniAd" style="padding:0" value="${esc(r.ad)}"><button class="lb" id="adKaydet">Kaydet</button></div>
-      ${yaz.size > 1 ? [...yaz.values()].filter(a => a !== r.ad).map(a => `<div class="cl tp lb" data-ad="${esc(a)}" style="font-size:15px">"${esc(a)}" olsun</div>`).join('') : ''}</div>
+      ${adlar.map(a => `<div class="cl tp lb" data-ad="${esc(a)}" style="font-size:15px">"${esc(a)}" olsun</div>`).join('')}</div>
       <div class="sm" style="margin:8px 4px">Seçtiğin ad hatırlanır. En iyisi LEO'da yazan ad.</div>
       <button class="lb" id="mKapat" style="display:block;width:100%;margin-top:16px">Kapat</button>`);
     const adYap = ad => { ad = ad.trim(); if (!ad) return toast('Ad boş olamaz.'); ayar.gorunenAd[r.kok] = ad; ayarKaydet(); sayfaKapat(); hesapla(); toast('Ad kaydedildi.'); };
     $('adKaydet').onclick = () => adYap($('yeniAd').value);
     $('st').querySelectorAll('[data-ad]').forEach(e => e.onclick = () => adYap(e.dataset.ad));
-    $('st').querySelectorAll('[data-ayir]').forEach(e => e.onclick = () => {
-      const ad = yaz.get(e.dataset.ayir);
-      if (!confirm('"' + ad + '" ayrı malzeme sayılsın mı? Bir daha bu malzemeyle birleştirilmez.')) return;
-      SK.ayir(ayar, e.dataset.ayir, true); ayarKaydet(); sayfaKapat(); hesapla(); toast('Ayrıldı.');
-    });
+    ayirKur(r);
     $('mKapat').onclick = sayfaKapat;
   }
 
@@ -371,14 +384,17 @@
     const ACK = { DOGRU: 'Siparişteki adet formlardaki toplamla aynı.', FAZLA: 'Siparişte formlardan ' + r.fark + ' fazla var.', EKSIK: 'Siparişte formlardan ' + (-r.fark) + ' eksik var.', SIPARISTE_YOK: 'Formlarda isteniyor ama LEO siparişinde yok. Siparişi açmayı unutmuş olabilirsin ya da LEO\'daki adı farklı; o zaman benzer malzeme sorularına bak.', FORMDA_YOK: 'LEO siparişinde var ama hiçbir formda yok.', BIRIM: 'Formlarda bu malzeme farklı birimlerle istenmiş; LEO siparişinde birim yok. Adedi elle kontrol et.' };
     sayfaAc(`<div style="display:flex;gap:8px;align-items:center">${kEtiket(r)}</div>
       <div style="font-weight:600;font-size:19px;margin-top:8px">${esc(r.ad)}</div>
+      <div class="sm">${r.jd ? 'JD kodu ' + esc(r.jd) : r.parcalar.length ? 'Formda JD kodu yazılmamış' : ''}</div>
       <div class="sm" style="margin-top:4px">${ACK[r.durum]}</div>
       <div class="sha" style="margin-left:2px">LEO siparişi</div>
-      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod ? '<div class="sm">Kod ' + esc(x.kod) + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
+      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod ? '<div class="sm">LEO kodu ' + esc(x.kod) + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
       ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
       <div class="sha" style="margin-left:2px">İstek formları</div>
       <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div><span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span></div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
       ${r.parcalar.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${esc(miktarYaz(r))}</span></div>` : ''}</div>
+      ${eklerHtml(r)}
       <button class="lb" id="kKapat" style="display:block;width:100%;margin-top:20px">Kapat</button>`);
+    ayirKur(r);
     $('kKapat').onclick = sayfaKapat;
   }
 
@@ -386,13 +402,13 @@
   const tarih = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear(); };
   const dosyaAdi = () => 'Birlesik_Liste_' + tarih() + '.xlsx';
   function excelDosyasi(B) {
-    const satir = [['Malzeme adı', 'Toplam', 'Birim', 'Bölümler', 'Not']];
+    const satir = [['JD Kod', 'Malzeme adı', 'Toplam', 'Birim', 'Bölümler', 'Not']];
     B.satirlar.forEach(r => r.birimler.forEach(b => {
       const bol = r.parcalar.filter(p => p.birim === b.birim).map(p => p.bolum + ' ' + p.miktar).join(', ');
       const not = [r.karisik ? 'Birimler karışık: ' + miktarYaz(r) : '', r.yazilislar.length > 1 ? 'Formlarda: ' + r.yazilislar.join(' / ') : ''].filter(Boolean).join(' · ');
-      satir.push([r.ad, b.toplam, b.birim, bol, not]);
+      satir.push([r.jd ? Number(r.jd) : 'Kodsuz', r.ad, b.toplam, b.birim, bol, not]);
     }));
-    const ws = XLSX.utils.aoa_to_sheet(satir); ws['!cols'] = [40, 10, 8, 50, 40].map(w => ({ wch: w }));
+    const ws = XLSX.utils.aoa_to_sheet(satir); ws['!cols'] = [10, 40, 10, 8, 50, 40].map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Birleşik liste');
     return new File([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], dosyaAdi(), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
@@ -415,10 +431,10 @@
 
   // ---------- 2: Ayarlar ----------
   const AYAR = {
-    ayni: { ad: 'Aynı sayılan malzemeler', aciklama: 'Farklı yazılsa da aynı malzeme olduğunu onayladığın adlar. Birleşik listede tek satırda toplanırlar. Sil dersen o yazılış ayrılır; bir dahaki yüklemede yeniden sorulabilir.' },
+    ayni: { ad: 'Bağlanan malzemeler', aciklama: 'Hangi LEO kodunun ve formda kodsuz yazılan hangi adın hangi JD malzemesine ait olduğunu onayladın. Bunlar bir daha sorulmaz. Sil dersen bağ kopar; bir dahaki yüklemede yeniden sorulabilir.' },
     ayri: { ad: 'Ayrı sayılan malzemeler', aciklama: 'Benzese de farklı malzeme olduğunu söylediğin adlar. Bunlar bir daha sorulmaz. Sil dersen yeniden sorulabilir.' }
   };
-  const adOku = k => ayar.adlar[k] || k;
+  const adOku = k => (k.startsWith('K:') ? 'JD ' + k.slice(2) + ' · ' : k.startsWith('L:') ? 'LEO ' + k.slice(2) + ' · ' : '') + (ayar.adlar[k] || '');
   function ayniGruplar() {
     const M = new Map();
     for (const k in ayar.ayni) { const r = ayar.ayni[k]; M.set(r, (M.get(r) || [r]).concat(k)); }
@@ -447,7 +463,7 @@
     let govde = '', n = 0;
     if (t === 'ayni') {
       const G = ayniGruplar(); n = G.length;
-      govde = G.map(g => `<div class="sha" style="margin:18px 4px 6px;font-size:15px;color:var(--t1)">${esc(g.ad)}</div><div class="gr">${g.uyeler.map(k => `<div class="cl" style="font-size:15px"><span class="f1">${esc(adOku(k))}</span><button class="sil" data-k="${esc(k)}">Sil</button></div>`).join('')}</div>`).join('') || '<div class="gr"><div class="cl sm">Henüz yok.</div></div>';
+      govde = G.map(g => `<div class="sha" style="margin:18px 4px 6px;font-size:15px;color:var(--t1)">${esc(g.ad)}</div><div class="gr">${g.uyeler.filter(k => !SK.kodlu(k)).map(k => `<div class="cl" style="font-size:15px"><span class="f1">${esc(adOku(k))}</span><button class="sil" data-k="${esc(k)}">Sil</button></div>`).join('')}</div>`).join('') || '<div class="gr"><div class="cl sm">Henüz yok.</div></div>';
     } else {
       const P = Object.keys(ayar.ayri); n = P.length;
       govde = '<div class="gr">' + (P.map(p => { const [a, b] = p.split('|'); return `<div class="cl" style="font-size:15px"><div class="f1">${esc(adOku(a))}<div class="sm">≠ ${esc(adOku(b))}</div></div><button class="sil" data-p="${esc(p)}">Sil</button></div>`; }).join('') || '<div class="cl sm">Henüz yok.</div>') + '</div>';

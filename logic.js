@@ -69,7 +69,7 @@
       const jd = kod(al(s.jd)), leo = kod(al(s.leo));
       if (!ad && !jd && !leo && isNaN(m)) continue;
       f.kalemler.push({
-        kod: jd || leo, ad, miktar: isNaN(m) ? 0 : m, birim: birim(al(s.birim)), birimHam: String(al(s.birim) || '').trim(),
+        kod: jd, jd, leo, ad, miktar: isNaN(m) ? 0 : m, birim: birim(al(s.birim)), birimHam: String(al(s.birim) || '').trim(),
         bolumHam: String(al(s.bolum) || '').trim(), aciklama: String(al(s.aciklama) || '').trim(), satir: r + 1
       });
     }
@@ -118,12 +118,15 @@
   // Hatırlanan aynılık: ayar.ayni[anahtar] = grubun kök anahtarı (düz tutulur, zincir yok).
   const kok = (ayar, k) => ayar.ayni[k] || k;
 
-  // Form (ve varsa LEO siparişi) satırlarını adına göre gruplar. Her grup: kök, anahtarlar, satırlar.
+  // Satırları gruplar. Her grup: kök, anahtarlar (anahtar → ad), satırlar.
+  // 0.10 (kullanıcı kararı): formlarda sadece JD ADVERS kodu esas; aynı JD kodu = aynı malzeme (anahtar "K:kod").
+  // JD kodu boş form satırı adıyla gruplanır (anahtar = ad). LEO siparişinin kodu LEO programının kodudur, JD'den
+  // farklıdır: anahtar "L:kod"; hangi JD malzemesine ait olduğu bir kez sorulur, sonra koddan hatırlanır.
   // Satırın tarafı: 'f' = istek formu, 's' = LEO siparişi.
+  const kodlu = k => String(k).startsWith('K:');
   function gruplar(formlar, ayar, siparis) {
     const G = new Map();
-    const koy = (ad, satir) => {
-      const a = adAnahtar(ad);
+    const koy = (a, ad, satir) => {
       if (!a) return;
       const r = kok(ayar, a);
       const g = G.get(r) || { kok: r, anahtarlar: new Map(), satirlar: [] };
@@ -134,14 +137,29 @@
     for (const f of formlar || []) {
       const dolu = f.kalemler.find(k => k.bolumHam);
       for (const k of f.kalemler) {
-        const ad = k.ad || (k.kod ? 'Kod ' + k.kod : '');
-        if (ad) koy(ad, { taraf: 'f', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
+        const jd = 'jd' in k ? k.jd : k.kod;
+        const ad = k.ad || (jd ? 'JD ' + jd : '');
+        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
       }
     }
-    for (const k of siparis || []) koy(k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
+    for (const k of siparis || []) koy(k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
+    // Kodsuz satır ya da LEO satırının adı, tek bir JD malzemesinin formdaki adıyla harfi harfine aynıysa
+    // (büyük-küçük harf, boşluk, Türkçe harf farkı hariç) sormadan o malzemeye bağlanır ("Ayır" denmediyse).
+    const hepsi = [...G.values()], jdGrup = hepsi.filter(grupKodlu);
+    for (const g of hepsi) {
+      if (grupKodlu(g)) continue;
+      const adlar = new Set(g.satirlar.map(x => adAnahtar(x.ad)));
+      const aday = jdGrup.filter(h => h.satirlar.some(x => x.taraf === 'f' && adlar.has(adAnahtar(x.ad))));
+      if (aday.length !== 1 || ayriMi(ayar, g, aday[0])) continue;
+      const h = aday[0];
+      for (const [a, ad] of g.anahtarlar) if (!h.anahtarlar.has(a)) h.anahtarlar.set(a, ad);
+      h.satirlar.push(...g.satirlar);
+      G.delete(g.kok);
+    }
     return [...G.values()];
   }
   const sadeceSiparis = g => g.satirlar.every(x => x.taraf === 's');
+  const grupKodlu = g => kodlu(g.kok) || [...g.anahtarlar.keys()].some(kodlu);
 
   // İki grup daha önce "ayrı" denmiş mi?
   function ayriMi(ayar, g1, g2) {
@@ -153,13 +171,15 @@
   // "Bunlar aynı mı?" soruları. Her soru: bir grup + ona benzeyen gruplar (benzerliği yüksekten düşüğe).
   function sorular(G, ayar, durum) {
     durum = durum || { sonra: {} };
-    const adlar = g => [...g.anahtarlar.values()];
+    const adlar = g => [...new Set(g.satirlar.map(x => x.ad))];
     const ciftler = [];
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const x = G[i], y = G[j];
       if (durum.sonra[cift(x.kok, y.kok)]) continue;
       // LEO'daki iki ayrı ürün adı birbiriyle eşleştirilmez; LEO'da her ad zaten ayrı üründür.
       if (sadeceSiparis(x) && sadeceSiparis(y)) continue;
+      // Farklı JD kodlu iki malzeme hiç sorulmaz: kodu farklıysa ürün farklıdır.
+      if (grupKodlu(x) && grupKodlu(y)) continue;
       let p = 0;
       for (const a of adlar(x)) for (const b of adlar(y)) p = Math.max(p, benzerAd(a, b));
       if (p < ESIK || ayriMi(ayar, x, y)) continue;
@@ -183,19 +203,26 @@
     return Q;
   }
 
-  // Grupları birleştirir ve kalıcı olarak hatırlar.
+  // Grupları birleştirir ve kalıcı olarak hatırlar. JD kodlu grup varsa kök odur.
+  // İki farklı JD kodu birleştirilmez (false döner).
   function ayniYap(ayar, merkez, digerleri) {
-    const r = kok(ayar, merkez.kok);
-    for (const [a, ad] of merkez.anahtarlar) { ayar.adlar[a] = ayar.adlar[a] || ad; if (a !== r) ayar.ayni[a] = r; }
-    for (const g of digerleri) {
+    const hepsi = [merkez].concat(digerleri);
+    const kokler = [...new Set(hepsi.map(g => kok(ayar, g.kok)))];
+    const jdKok = kokler.filter(kodlu);
+    if (jdKok.length > 1) return false;
+    const r = jdKok[0] || kokler[0];
+    for (const g of hepsi) {
+      for (const [a, ad] of g.anahtarlar) ayar.adlar[a] = ayar.adlar[a] || ad;
       const eski = kok(ayar, g.kok);
-      if (eski === r) continue;
-      for (const k in ayar.ayni) if (ayar.ayni[k] === eski) ayar.ayni[k] = r;
-      if (eski !== r) ayar.ayni[eski] = r;
-      for (const [a, ad] of g.anahtarlar) { ayar.adlar[a] = ayar.adlar[a] || ad; if (a !== r) ayar.ayni[a] = r; }
-      if (ayar.gorunenAd[eski] && !ayar.gorunenAd[r]) ayar.gorunenAd[r] = ayar.gorunenAd[eski];
-      delete ayar.gorunenAd[eski];
+      if (eski !== r) {
+        for (const k in ayar.ayni) if (ayar.ayni[k] === eski) ayar.ayni[k] = r;
+        ayar.ayni[eski] = r;
+        if (ayar.gorunenAd[eski] && !ayar.gorunenAd[r]) ayar.gorunenAd[r] = ayar.gorunenAd[eski];
+        delete ayar.gorunenAd[eski];
+      }
+      for (const a of g.anahtarlar.keys()) if (a !== r) ayar.ayni[a] = r;
     }
+    return true;
   }
   // Gruplar ayrı malzemedir; bir daha sorulmaz.
   function ayriYap(ayar, g1, g2) {
@@ -204,12 +231,13 @@
     for (const a of g1.anahtarlar.keys()) for (const b of g2.anahtarlar.keys()) ayar.ayri[cift(a, b)] = true;
   }
   // Bir yazılışı grubundan çıkarır. hatirla=true ise grupla ayrı olduğu da hatırlanır (bir daha sorulmaz).
-  function ayir(ayar, a, hatirla) {
+  // grupKok: yazılışın şu an göründüğü grup (aynı ad yüzünden kendiliğinden bağlananlar için gerekir).
+  function ayir(ayar, a, hatirla, grupKok) {
     const r = kok(ayar, a);
     const uyeler = Object.keys(ayar.ayni).filter(k => ayar.ayni[k] === r);
     let kalan = r;
     if (a === r) {
-      if (!uyeler.length) return;
+      if (!uyeler.length) { if (hatirla && grupKok && grupKok !== a) ayar.ayri[cift(a, grupKok)] = true; return; }
       kalan = uyeler[0];
       delete ayar.ayni[kalan];
       uyeler.slice(1).forEach(k => { ayar.ayni[k] = kalan; });
@@ -229,9 +257,11 @@
     const B = new Map();
     f.forEach(x => B.set(x.birim, (B.get(x.birim) || 0) + x.miktar));
     const birimler = [...B.entries()].map(([birim, toplam]) => ({ birim, toplam })).sort((a, b) => b.toplam - a.toplam);
-    const yaz = new Map(); f.forEach(x => { if (!yaz.has(x.anahtar)) yaz.set(x.anahtar, x.ad); });
+    const yaz = new Map(); f.forEach(x => { const k = adAnahtar(x.ad); if (!yaz.has(k)) yaz.set(k, x.ad); });
     return {
-      kok: g.kok, ad: ayar.gorunenAd[g.kok] || leoAd || enCok, leoAd, yazilislar: [...yaz.values()], anahtarlar: [...g.anahtarlar.keys()],
+      kok: g.kok, jd: kodlu(g.kok) ? g.kok.slice(2) : '', ad: ayar.gorunenAd[g.kok] || leoAd || enCok, leoAd, yazilislar: [...yaz.values()], anahtarlar: [...g.anahtarlar.keys()],
+      // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
+      ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
       birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
       parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad })),
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
@@ -298,6 +328,6 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  const SK = { kodlu, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);
