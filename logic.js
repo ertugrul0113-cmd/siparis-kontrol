@@ -202,16 +202,21 @@
       }
     }
     for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '', birimHam: k.birimHam || '' });
-    // Kodsuz satır ya da LEO satırının adı, tek bir JD malzemesinin formdaki adıyla harfi harfine aynıysa
+    // Kodsuz satır ya da LEO satırının adı, tek bir JD malzemesinin adıyla harfi harfine aynıysa
     // (büyük-küçük harf, boşluk, Türkçe harf farkı hariç) sormadan o malzemeye bağlanır ("Ayır" denmediyse).
+    // 0.18 (kullanıcı kararı): JD malzemesinin LEO'daki adı da sayılır (kodsuz form satırı = LEO'daki ad). İki LEO satırı
+    // birbirine bağlanmaz. Böyle bağlananlar h.otomatik'te tutulur; kullanıcıya "aynı kabul ettim, haberin olsun" denir.
     const hepsi = [...G.values()], jdGrup = hepsi.filter(grupKodlu);
     for (const g of hepsi) {
       if (grupKodlu(g)) continue;
-      const adlar = new Set(g.satirlar.map(x => adAnahtar(x.ad)));
-      const aday = jdGrup.filter(h => h.satirlar.some(x => x.taraf === 'f' && adlar.has(adAnahtar(x.ad))));
+      const adlar = new Set(g.satirlar.map(x => adAnahtar(x.ad))), gLeo = sadeceSiparis(g);
+      const aday = jdGrup.filter(h => h.satirlar.some(x => (x.taraf === 'f' || !gLeo) && adlar.has(adAnahtar(x.ad))));
       if (aday.length !== 1 || ayriMi(ayar, g, aday[0])) continue;
       const h = aday[0];
       for (const [a, ad] of g.anahtarlar) if (!h.anahtarlar.has(a)) h.anahtarlar.set(a, ad);
+      h.otomatik = (h.otomatik || []).concat([...g.anahtarlar.entries()].map(([anahtar, ad]) => ({
+        anahtar, ad, leo: gLeo, bolum: [...new Set(g.satirlar.map(x => x.bolum))].join(', ')
+      })));
       h.satirlar.push(...g.satirlar);
       G.delete(g.kok);
     }
@@ -326,6 +331,8 @@
       kok: g.kok, jd: kodlu(g.kok) ? g.kok.slice(2) : '', ad: ayar.gorunenAd[g.kok] || leoAd || enCok, leoAd, yazilislar: [...yaz.values()], anahtarlar: [...g.anahtarlar.keys()],
       // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
       ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
+      // Adı birebir aynı olduğu için sormadan bağlananlar (kullanıcıya bildirilir).
+      otomatik: g.otomatik || [],
       birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
       parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle, yerDegisti: x.yerDegisti })),
       okunamayan: f.filter(x => x.okunamadi).length,

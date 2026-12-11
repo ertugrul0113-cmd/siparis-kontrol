@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.17 · 11.12.2026';
+  const SURUM = '0.18 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -27,7 +27,7 @@
 
   // ---------- Oturum durumu ----------
   // sonra: "Sonra" denilen sorular (sadece bu oturumda, hatırlanmaz).
-  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', kara: '', duz: {}, uyari: null, yukleniyor: '', ayarSayfa: null };
+  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', kara: '', duz: {}, uyari: null, otoGoruldu: [], yukleniyor: '', ayarSayfa: null };
 
   // ---------- Geçmiş ----------
   // Her form yüklemesi tarihiyle telefonda saklanır (kullanıcı isteği, 09.12.2026); LEO siparişi aynı kayda eklenir.
@@ -36,14 +36,14 @@
   function gecmisYaz(L) { try { localStorage.setItem(GECMIS, JSON.stringify(L)); return true; } catch (e) { toast('Telefonda yer kalmadı; bu yükleme geçmişe kaydedilemedi. Eski ayları silebilirsin.'); return false; } }
   function kayitKaydet() {
     if (!D.kayitId) return;
-    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, okunmayanSayfa: D.okunmayanSayfa || [], sipDosya: D.sipDosya, sip: D.sip, duz: D.duz || {}, uyari: D.uyari || null };
+    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, okunmayanSayfa: D.okunmayanSayfa || [], sipDosya: D.sipDosya, sip: D.sip, duz: D.duz || {}, uyari: D.uyari || null, otoGoruldu: D.otoGoruldu || [] };
     const i = L.findIndex(x => x.id === D.kayitId);
     if (i >= 0) L[i] = k; else L.unshift(k);
     gecmisYaz(L);
   }
   function kayitAc(id) {
     const k = gecmis().find(x => x.id === id); if (!k) return;
-    Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '', kara: '', duz: k.duz || {}, uyari: k.uyari || null });
+    Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '', kara: '', duz: k.duz || {}, uyari: k.uyari || null, otoGoruldu: k.otoGoruldu || [] });
     hesapla(); toast(zamanYaz(k.zaman) + ' kaydı açıldı.');
   }
   const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -115,7 +115,7 @@
   }
   // Yeni form yüklemesi = geçmişte yeni kayıt.
   function formKoy(formlar, ad, okunmayan) {
-    Object.assign(D, { form: formlar, formDosya: ad, okunmayanSayfa: okunmayan || [], sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '', kara: '', duz: {}, uyari: null });
+    Object.assign(D, { form: formlar, formDosya: ad, okunmayanSayfa: okunmayan || [], sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '', kara: '', duz: {}, uyari: null, otoGoruldu: [] });
     kayitKaydet(); hesapla();
     setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(1); }, 400);
   }
@@ -336,6 +336,31 @@
     ciz();
   }
 
+  // ---------- "Aynı kabul ettim, haberin olsun" (0.18, kullanıcı isteği) ----------
+  // Adı birebir aynı olduğu için sormadan bağlanan satırlar. "Tamam, gördüm" o kayıtta kutuyu gizler; yeni bağlanan çıkarsa yine görünür.
+  const otoListe = () => (D.K ? D.K.satirlar : D.L ? D.L.satirlar : []).reduce((L, r) => L.concat(r.otomatik.map(o => ({ r, o, id: o.anahtar + '>' + r.kok }))), []);
+  const otoYeni = () => otoListe().filter(x => !(D.otoGoruldu || []).includes(x.id));
+  const otoKutu = () => { const n = otoYeni().length; return n ? `<button class="bilgi" data-oto="1">ℹ ${n} malzemeyi adı birebir aynı olduğu için aynı kabul ettim<span>Haberin olsun. Görmek için dokun; yanlışsa oradan ayırabilirsin.</span></button>` : ''; };
+  const otoKur = kap => kap.querySelectorAll('[data-oto]').forEach(e => e.onclick = otoGoster);
+  function otoGoster() {
+    const L = otoListe();
+    sayfaAc(`<div style="font-weight:700;font-size:19px">Aynı kabul ettiklerim</div>
+      <div class="sm" style="margin:4px 0 12px">Bunların adı harfi harfine aynı (büyük-küçük harf, boşluk ve Türkçe harf farkı sayılmadı), bu yüzden sormadan aynı malzeme saydım. Yanlış olan varsa "Ayır" de; bir daha bağlamam.</div>
+      ${L.map((x, i) => `<div class="kk k-b" style="cursor:default"><div class="sm" style="font-weight:600">${x.o.leo ? "LEO'da kodsuz yazılmış" : esc(x.o.bolum) + ' formunda JD kodu yok'}</div>
+        <div style="font-weight:700;margin:2px 0 8px">${esc(x.o.ad)}</div>
+        <div class="sm" style="font-weight:600">bağladığım malzeme</div>
+        <div class="ket" style="margin:4px 0 6px">${x.r.jd ? `<span class="e3 ejd">JD ${esc(x.r.jd)}</span>` : ''}</div>
+        <div style="font-weight:700">${esc(x.r.ad)}</div>
+        <button class="sil" data-oayir="${i}" style="margin-top:8px">Ayır</button></div>`).join('') || '<div class="bos">Yok.</div>'}
+      <button class="tus3 t-g" id="otoTamam">Tamam, gördüm</button>`);
+    $('st').querySelectorAll('[data-oayir]').forEach(e => e.onclick = () => {
+      const x = L[+e.dataset.oayir];
+      if (!confirm('"' + x.o.ad + '" bu malzemeden ayrılsın mı? Bir daha bağlanmaz.')) return;
+      SK.ayir(ayar, x.o.anahtar, true, x.r.kok); ayarKaydet(); hesapla(); toast('Ayrıldı.'); otoGoster();
+    });
+    $('otoTamam').onclick = () => { D.otoGoruldu = [...new Set((D.otoGoruldu || []).concat(L.map(x => x.id)))]; kayitKaydet(); sayfaKapat(); cizHepsi(); };
+  }
+
   // ---------- 1: Birleşik liste ----------
   const miktarYaz = r => r.birimler.map(b => b.toplam + (b.birim ? ' ' + b.birim : '')).join(' + ');
   function ciz1() {
@@ -347,6 +372,7 @@
       <div class="se">${IC.search}<input id="ara" placeholder="Malzeme, JD kodu ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
       ${D.Q.length ? `<div class="gr" style="margin-top:14px;background:var(--oB)"><button class="cl tp" id="soruAc1" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan aynı malzemeler ayrı satırlarda kalır</div></div>${IC.chev}</button></div>` : ''}
       <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : B.okunamayan ? 'KONTROL ET' : 'TOPLAM TUTMUYOR'}${B.okunamayan ? ' · <b>' + B.okunamayan + ' satırın miktarı okunamadı</b>' : ''}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
+      <div style="margin-top:14px">${otoKutu()}</div>
       <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>
       <div class="sh" id="mh"></div><div class="gr" id="ml"></div>
       <button class="pb" id="gonder2">${IC.mail}Mail ile gönder</button>`;
@@ -365,6 +391,7 @@
     cizListe();
     if ($('soruAc1')) $('soruAc1').onclick = soruGoster;
     $('gonder').onclick = $('gonder2').onclick = () => gonderSayfasi(B);
+    otoKur(T[1]);
   }
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
@@ -436,7 +463,7 @@
     const form = r.okunamayan ? '⚠' : !r.parcalar.length ? (d && d.tur === 'formaEkle' ? ustCiz('—', r.sToplam) : '—') : esc(r.toplam);
     return `<div class="kk k-${renk}"${buyuk ? '' : ` data-k="${esc(r.kok)}"`}>
       <div class="kad"${buyuk ? ' style="font-size:19px"' : ''}>${esc(r.ad)}</div>
-      <div class="ket">${r.jd ? `<span class="e3 ejd">JD ${esc(r.jd)}</span>` : `<span class="e3 eko">${r.parcalar.length ? 'Kodsuz' : 'JD kodu yok'}</span>`}${b ? `<span class="e3 ebr">${esc(b)}</span>` : ''}${d ? `<span class="e3 eel">✓ ${d.dogrulandi ? "LEO'yla tutuyor" : 'elle düzeltildi'}</span>` : ''}</div>
+      <div class="ket">${r.jd ? `<span class="e3 ejd">JD ${esc(r.jd)}</span>` : `<span class="e3 eko">${r.parcalar.length ? 'Kodsuz' : 'JD kodu yok'}</span>`}${b ? `<span class="e3 ebr">${esc(b)}</span>` : ''}${d ? `<span class="e3 eel">✓ ${d.dogrulandi ? "LEO'yla tutuyor" : 'elle düzeltildi'}</span>` : ''}${r.otomatik.length ? '<span class="e3 ebi">ℹ adı aynı, eşleştirdim</span>' : ''}</div>
       <div class="ksay"><div class="kt3"><small>LEO</small><b>${leo}</b></div><div class="kt3"><small>Formlar</small><b>${form}</b></div><div class="du3 d-${renk}"><small>${ust}</small><b>${alt}</b></div></div>
     </div>`;
   }
@@ -452,6 +479,7 @@
         : U && U.tutan.length ? `<div class="uy3 uyg"><div class="uyb">✓ ${U.tutan.length} düzeltmenin hepsi LEO'yla tutuyor</div><button class="lb" id="uyKapat">Tamam</button></div>` : ''}
       ${okunamayan ? `<button class="mor" id="morMiktar">⚠ ${okunamayan} malzemede formdaki miktar okunamadı<span>Toplam yanlış olabilir. Önce bunlara bak, miktarı elle gir.</span></button>` : ''}
       ${D.Q.length ? `<button class="mor" id="soruAc2">? ${D.Q.length} benzer malzeme sorusu bekliyor<span>Cevaplanmazsa aynı malzeme hem "Formda yok" hem "LEO'da yok" görünebilir.</span></button>` : ''}
+      ${otoKutu()}
       <div class="kalan3"><button data-v="0" class="kb-r">Kalan hata<b>${K.sorunlu}</b></button><button data-v="1" class="kb-g">Düzeltildi<b>${K.duzeltildi}</b></button><button data-v="2" class="kb-n">Doğru<b>${K.dogru}</b></button></div>
       <div class="se" style="margin-bottom:10px">${IC.search}<input id="kara" placeholder="Malzeme adı ya da JD kodu ara" value="${esc(D.kara)}" autocomplete="off"></div>
       <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Düzeltildi', K.duzeltildi, 'background:var(--green);color:#fff')}${seg(2, 'Doğru', K.dogru, 'background:#8e8e93;color:#fff')}${seg(3, 'Tümü')}</div>
@@ -467,6 +495,7 @@
     $('kara').oninput = e => { D.kara = e.target.value; cizKartlar(); };
     if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
     if ($('morMiktar')) $('morMiktar').onclick = () => kontrolDetay(K.satirlar.find(r => r.durum === 'MIKTAR'));
+    otoKur(T[2]);
     if ($('uyKapat')) $('uyKapat').onclick = () => { D.uyari = null; kayitKaydet(); ciz2(); };
     cizKartlar();
   }
