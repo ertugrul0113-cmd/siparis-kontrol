@@ -307,13 +307,18 @@
     const leoAd = s.length ? s[0].ad : '';
     const B = new Map();
     f.forEach(x => B.set(x.birim, (B.get(x.birim) || 0) + x.miktar));
-    const birimler = [...B.entries()].map(([birim, toplam]) => ({ birim, toplam })).sort((a, b) => b.toplam - a.toplam);
+    // Kullanıcı kuralı (10.11.2026, 0.11'de geri getirildi): bütün birimler adet sayılır, çevirme yapılmaz,
+    // doğrudan toplanır (5 AD + 5 TP + 5 KOLİ = 15 AD). Formlardaki birim dökümü sadece bilgi için tutulur.
+    const dokum = [...B.entries()].map(([birim, toplam]) => ({ birim, toplam })).sort((a, b) => b.toplam - a.toplam);
+    const hepsi = dokum.reduce((t, b) => t + b.toplam, 0);
+    const birimler = dokum.length > 1 ? [{ birim: 'AD', toplam: hepsi }] : dokum;
+    const formBirimleri = dokum.length > 1 ? dokum.map(b => b.toplam + (b.birim ? ' ' + b.birim : ' (birimsiz)')).join(' + ') : '';
     const yaz = new Map(); f.forEach(x => { const k = adAnahtar(x.ad); if (!yaz.has(k)) yaz.set(k, x.ad); });
     return {
       kok: g.kok, jd: kodlu(g.kok) ? g.kok.slice(2) : '', ad: ayar.gorunenAd[g.kok] || leoAd || enCok, leoAd, yazilislar: [...yaz.values()], anahtarlar: [...g.anahtarlar.keys()],
       // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
       ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
-      birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
+      birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
       parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle })),
       okunamayan: f.filter(x => x.okunamadi).length,
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)

@@ -34,7 +34,7 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
   - Güvenlik: addaki sayılar çelişiyorsa (1 kg / 5 kg) asla sorulmaz ve birleşmez. Ana kelime/marka ortak değilse (Pril / Fairy, Lipton / Çaykur) sorulmaz. Benzerlik eşiği `ESIK` (logic.js).
   - LEO'dan malzeme listesi çıkarmak mümkün değil (çok büyük); bu yol seçilmedi.
 - Satıra dokununca: bölümler ve miktarları, aynı sayılan yazılışlar ("Ayır" ile ayrılır ve bir daha birleştirilmez), listede görünen ad (değiştirilebilir, hatırlanır; en iyisi LEO'daki ad). Görünen ad seçilmemişse en çok yazılan ad.
-- Aynı malzeme farklı birimlerle istenmişse birimler **toplanmaz**, ayrı yazılır ("12 AD + 2 KOLİ") ve ⚠ Birimler karışık uyarısı çıkar.
+- ~~Aynı malzeme farklı birimlerle istenmişse birimler toplanmaz~~ (0.7'de yanlışlıkla eski kuralı bozmuştu). **0.13 (11.12.2026, kullanıcı: "daha önceki kurallarda söylemiştim")**: eski kural geri geldi: bütün birimler adet sayılır, çevirme yok, doğrudan toplanır (5 AD + 5 TP + 5 KOLİ = 15 AD). Listede tek satır "15 AD"; ayrıntıda gri bilgi "Formlarda farklı birimler var (…); hepsi adet sayılıp toplandı"; mail Excel'inde tek satır, Not'ta birim dökümü. Kontrol'de "Birim kontrol" durumu artık çıkmaz.
 - Bölüm, formda ne yazıyorsa öyle gösterilir (boşsa "Form N"). Bölüm soruları, bölüm listesi ve eşleşmeler kalktı.
 - Sıralama: toplam adede göre büyükten küçüğe (önceki karar korundu).
 - Ayarlar: "Aynı sayılan malzemeler" ve "Ayrı sayılan malzemeler" (silinebilir), "Başlangıç ayarlarına dön". Ayarlar yeni anahtarda (`siparis-kontrol-ayar-v2`); eski bölüm/kod ayarları kullanılmıyor.

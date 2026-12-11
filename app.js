@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.12 · 11.12.2026';
+  const SURUM = '0.13 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -386,7 +386,7 @@
     sayfaAc(`<div style="font-weight:600;font-size:19px">${esc(r.ad)}</div>
       <div class="sm" style="margin-top:2px">${r.jd ? 'JD kodu ' + esc(r.jd) : '<span class="ip i-o">Formda JD kodu yazılmamış</span>'}</div>
       <div style="font-size:17px;margin-top:4px">${esc(miktarYaz(r))}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div>
-      ${r.okunamayan ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bazı bölümlerin miktarı Excel’den okunamadı; toplama katılmadı. Aşağıda Excel’de ne yazdığı görünüyor.</div>' : ''}${r.karisik ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bölümler bu malzemeyi farklı birimlerle istemiş. Birimler birbirine çevrilmez ve toplanmaz; sipariş açarken kontrol et.</div>' : ''}
+      ${r.okunamayan ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bazı bölümlerin miktarı Excel’den okunamadı; toplama katılmadı. Aşağıda Excel’de ne yazdığı görünüyor.</div>' : ''}${r.formBirimleri ? '<div class="sm" style="margin-top:6px">Formlarda farklı birimler var (' + esc(r.formBirimleri) + '); hepsi adet sayılıp toplandı.</div>' : ''}
       <div class="sha" style="margin-left:2px">Bölümler</div>
       <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('')}</div>
       ${eklerHtml(r)}
@@ -446,7 +446,7 @@
     const satir = [['JD Kod', 'Malzeme adı', 'Toplam', 'Birim', 'Bölümler', 'Not']];
     B.satirlar.forEach(r => r.birimler.forEach(b => {
       const bol = r.parcalar.filter(p => p.birim === b.birim).map(p => p.bolum + ' ' + p.miktar).join(', ');
-      const not = [r.okunamayan ? 'MİKTAR OKUNAMADI: ' + r.parcalar.filter(p => p.okunamadi).map(p => p.bolum + (p.miktarHam ? ' "' + p.miktarHam + '"' : ' boş')).join(', ') : '', r.karisik ? 'Birimler karışık: ' + miktarYaz(r) : '', r.yazilislar.length > 1 ? 'Formlarda: ' + r.yazilislar.join(' / ') : ''].filter(Boolean).join(' · ');
+      const not = [r.okunamayan ? 'MİKTAR OKUNAMADI: ' + r.parcalar.filter(p => p.okunamadi).map(p => p.bolum + (p.miktarHam ? ' "' + p.miktarHam + '"' : ' boş')).join(', ') : '', r.formBirimleri ? 'Formlarda: ' + r.formBirimleri : '', r.yazilislar.length > 1 ? 'Formlarda: ' + r.yazilislar.join(' / ') : ''].filter(Boolean).join(' · ');
       satir.push([r.jd ? Number(r.jd) : 'Kodsuz', r.ad, b.toplam, b.birim, bol, not]);
     }));
     const ws = XLSX.utils.aoa_to_sheet(satir); ws['!cols'] = [10, 40, 10, 8, 50, 40].map(w => ({ wch: w }));
