@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.11 · 11.12.2026';
+  const SURUM = '0.12 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -36,14 +36,14 @@
   function gecmisYaz(L) { try { localStorage.setItem(GECMIS, JSON.stringify(L)); return true; } catch (e) { toast('Telefonda yer kalmadı; bu yükleme geçmişe kaydedilemedi. Eski ayları silebilirsin.'); return false; } }
   function kayitKaydet() {
     if (!D.kayitId) return;
-    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, sipDosya: D.sipDosya, sip: D.sip };
+    const L = gecmis(), k = { id: D.kayitId, zaman: D.kayitId, formDosya: D.formDosya, form: D.form, okunmayanSayfa: D.okunmayanSayfa || [], sipDosya: D.sipDosya, sip: D.sip };
     const i = L.findIndex(x => x.id === D.kayitId);
     if (i >= 0) L[i] = k; else L.unshift(k);
     gecmisYaz(L);
   }
   function kayitAc(id) {
     const k = gecmis().find(x => x.id === id); if (!k) return;
-    Object.assign(D, { form: k.form, formDosya: k.formDosya, sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '' });
+    Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '' });
     hesapla(); toast(zamanYaz(k.zaman) + ' kaydı açıldı.');
   }
   const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -72,7 +72,16 @@
       const csv = /.csv$/i.test(dosya.name) ? SK.csvMetni(buf) : null;
       const wb = csv != null ? XLSX.read(csv, { type: 'string' }) : XLSX.read(buf, { type: 'array' });
       let satirlar = [];
-      wb.SheetNames.forEach(n => { satirlar = satirlar.concat(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true })); satirlar.push([]); });
+      const bosSayfa = [];
+      wb.SheetNames.forEach(n => {
+        const R = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true });
+        const bas = wb.Sheets[n]['!ref'] ? XLSX.utils.decode_range(wb.Sheets[n]['!ref']).s.r : 0;
+        R.forEach((r, i) => { r.sayfa = n; r.satirNo = bas + i + 1; });
+        if (R.some(r => r.some(c => String(c).trim()))) bosSayfa.push(n);
+        satirlar = satirlar.concat(R);
+        const son = []; son.sayfaSonu = true; satirlar.push(son);
+      });
+      satirlar.doluSayfalar = bosSayfa;
       return satirlar;
     });
   }
@@ -86,12 +95,14 @@
       if (tur === 'sip') return sipKoy(SK.siparisOku(rows), f.name);
       const x = SK.formlariOku(rows);
       if (!x.length) throw new Error('Bu dosyada istek formu bulunamadı. "Malzeme Numarası" ve "Miktar" başlıklı tablo arandı.');
-      formKoy(x, f.name);
+      // Dolu olup içinde form bulunamayan sayfalar (başlığı tanınmadı) kullanıcıya gösterilir.
+      const okunan = new Set(x.map(k => k.sayfa));
+      formKoy(x, f.name, (rows.doluSayfalar || []).filter(n => !okunan.has(n)));
     }).catch(err => toast(err.message || 'Dosya okunamadı.')).then(() => { D.yukleniyor = ''; ciz0(); });
   }
   // Yeni form yüklemesi = geçmişte yeni kayıt.
-  function formKoy(formlar, ad) {
-    Object.assign(D, { form: formlar, formDosya: ad, sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '' });
+  function formKoy(formlar, ad, okunmayan) {
+    Object.assign(D, { form: formlar, formDosya: ad, okunmayanSayfa: okunmayan || [], sip: null, sipDosya: '', kayitId: Date.now(), durum: { sonra: {} }, ara: '' });
     kayitKaydet(); hesapla();
     setTimeout(() => { if (D.Q.length) soruGoster(); else sekme(1); }, 400);
   }
@@ -163,7 +174,7 @@
     const G = gecmis();
     T[0].innerHTML = `<div class="lt" style="color:var(--blue)">Sipariş kontrol</div>
       <div class="shk">İstek formları</div><div class="gr">
-      ${D.yukleniyor === 'form' ? yuk : D.form ? dosya(D.formDosya, bilgi, 'kapat', 'Kapat') : ''}
+      ${D.yukleniyor === 'form' ? yuk : D.form ? dosya(D.formDosya, bilgi, 'kapat', 'Kapat') + `<div class="cl tp" id="formlarAc" style="font-size:15px"><span class="f1">Okunan formlar ve bölümler</span>${IC.chev}</div>` + ((D.okunmayanSayfa || []).length ? `<div class="cl" style="color:var(--rT);font-size:14px">⚠ Bu sayfalarda form bulunamadı: ${D.okunmayanSayfa.map(esc).join(', ')}</div>` : '') : ''}
       <div class="cl tp xl" id="excelSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
       <div class="cl tp ft" id="fotoSec">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
       <div class="sm" style="text-align:center;margin-top:12px">${D.form ? (D.Q.length ? '<button class="lb" id="soruAc">' + D.Q.length + ' benzer malzeme sorusu bekliyor</button>' : 'Birleşik liste hazır, Birleşik liste sekmesine bakabilirsin') : 'Formları yükleyince birleşik liste kendiliğinden hazırlanır'}</div>
@@ -180,6 +191,7 @@
     $('sipSec').onclick = () => { if (formVar()) $('fSip').click(); };
     $('sipFoto').onclick = () => { if (formVar()) $('pSip').click(); };
     if ($('soruAc')) $('soruAc').onclick = soruGoster;
+    if ($('formlarAc')) $('formlarAc').onclick = formlarGoster;
     if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} } }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
     if ($('sipKaldir')) $('sipKaldir').onclick = () => { if (!confirm('LEO siparişi bu kayıttan kaldırılsın mı?')) return; D.sip = null; D.sipDosya = ''; kayitKaydet(); hesapla(); toast('LEO siparişi kaldırıldı.'); };
     T[0].querySelectorAll('[data-gc]').forEach(e => e.addEventListener('click', ev => { if (ev.target.closest('button')) return; kayitAc(+e.dataset.gc); sekme(D.sip ? 2 : 1); }));
@@ -190,6 +202,17 @@
       if (D.kayitId === id) Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null });
       hesapla(); toast('Kayıt silindi.');
     });
+  }
+
+  // Hangi formlar hangi bölüm adıyla okundu (eksik form var mı diye bakmak için).
+  function formlarGoster() {
+    const ok = (D.okunmayanSayfa || []);
+    sayfaAc(`<div style="font-weight:600;font-size:19px">Okunan formlar</div>
+      <div class="sm" style="margin:4px 0 10px">Bir bölüm burada yoksa o form okunamamıştır; Excel'deki başlık satırını bana göster.</div>
+      <div class="gr">${D.form.map(f => { const okn = f.kalemler.filter(k => k.okunamadi).length; return `<div class="cl" style="font-size:15px"><div class="f1">${esc(SK.formBolumu(f))}<div class="sm">${f.sayfa ? 'Sayfa: ' + esc(f.sayfa) + ' · ' : ''}${f.satir}. satırdan başlıyor</div></div><span style="text-align:right">${f.kalemler.length} malzeme${okn ? '<div class="sm" style="color:var(--rT)">' + okn + ' miktar okunamadı</div>' : ''}</span></div>`; }).join('')}</div>
+      ${ok.length ? `<div class="sha" style="margin-left:2px;color:var(--rT)">Form bulunamayan sayfalar</div><div class="gr">${ok.map(n => `<div class="cl" style="font-size:15px">${esc(n)}</div>`).join('')}</div>` : ''}
+      <button class="lb" id="fgKapat" style="display:block;width:100%;margin-top:16px">Kapat</button>`);
+    $('fgKapat').onclick = sayfaKapat;
   }
 
   // ---------- Fotoğraftan okuma ----------
@@ -328,8 +351,23 @@
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
   const parcaMiktar = p => p.okunamadi
-    ? `<span style="color:var(--rT);text-align:right">⚠ Okunamadı<div class="sm">Excel'de: ${p.miktarHam ? '"' + esc(p.miktarHam) + '"' : 'boş'}</div></span>`
-    : `<span>${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}</span>`;
+    ? `<span style="color:var(--rT);text-align:right">⚠ Okunamadı<div class="sm">Excel'de: ${p.miktarHam ? '"' + esc(p.miktarHam) + '"' : 'boş'}</div><button class="lb" data-gir="${p.form}|${p.satir}" style="margin-top:4px">Miktarı gir</button></span>`
+    : `<span style="text-align:right">${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}${p.elle ? `<div class="sm">elle girildi · <button class="lb" data-gir="${p.form}|${p.satir}" style="font-size:13px">değiştir</button></div>` : ''}</span>`;
+  // Okunamayan miktarı kullanıcı elle girer; kayda yazılır (geçmişte de kalır).
+  function girKur() {
+    $('st').querySelectorAll('[data-gir]').forEach(e => e.onclick = () => {
+      const [fn, sn] = e.dataset.gir.split('|').map(Number);
+      const f = D.form.find(x => x.no === fn), k = f && f.kalemler.find(x => x.satir === sn);
+      if (!k) return;
+      const v = prompt((k.ad || 'Malzeme') + ' · ' + SK.formBolumu(f, k) + '\nMiktarı yaz' + (k.miktarHam ? ' (Excel’de: "' + k.miktarHam + '")' : '') + ':', k.elle ? String(k.miktar) : '');
+      if (v == null) return;
+      const o = SK.miktarOku(v);
+      if (o.okunamadi) return toast('Sayı yazmalısın, ör. 400');
+      k.miktar = o.m; k.okunamadi = false; k.elle = true;
+      if (o.birim && !k.birim) { k.birim = o.birim; k.birimHam = o.birim; }
+      kayitKaydet(); sayfaKapat(); hesapla(); toast('Miktar kaydedildi.');
+    });
+  }
   // Ekler: bu malzemeye bağlanmış kodsuz form adları ve LEO kodları; "Ayır" ile ayrılır.
   const ekEtiket = k => k.startsWith('L:') ? 'LEO kodu ' + k.slice(2) : 'Formda kodsuz';
   function eklerHtml(r) {
@@ -360,7 +398,7 @@
     const adYap = ad => { ad = ad.trim(); if (!ad) return toast('Ad boş olamaz.'); ayar.gorunenAd[r.kok] = ad; ayarKaydet(); sayfaKapat(); hesapla(); toast('Ad kaydedildi.'); };
     $('adKaydet').onclick = () => adYap($('yeniAd').value);
     $('st').querySelectorAll('[data-ad]').forEach(e => e.onclick = () => adYap(e.dataset.ad));
-    ayirKur(r);
+    ayirKur(r); girKur();
     $('mKapat').onclick = sayfaKapat;
   }
 
@@ -397,7 +435,7 @@
       ${r.parcalar.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${esc(miktarYaz(r))}</span></div>` : ''}</div>
       ${eklerHtml(r)}
       <button class="lb" id="kKapat" style="display:block;width:100%;margin-top:20px">Kapat</button>`);
-    ayirKur(r);
+    ayirKur(r); girKur();
     $('kKapat').onclick = sayfaKapat;
   }
 

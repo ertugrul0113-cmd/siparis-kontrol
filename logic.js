@@ -41,43 +41,73 @@
   }
 
   // ---------- İstek formları ----------
-  function basliktaMi(satir) {
-    const t = satir.map(sik).join('|');
-    return t.includes('MIKTAR') && (t.includes('MALZEMENUMARASI') || t.includes('JDADVERS'));
+  // Başlık satırı: bir hücrede malzeme sütunu (JD ADVERS, Malzeme Numarası/No/Kodu, Tanım, Malzeme Adı)
+  // ve bir hücrede miktar sütunu (Miktar…, Adet, Adedi) olmalı. İki satıra bölünmüş başlık da olur.
+  const MALZ = /JDADVERS|MALZEMENUMARASI|MALZEMENO|MALZEMEKODU|STOKKODU|STOKNO|TANIM|MALZEMEADI|MALZEMECINSI|URUNADI/;
+  const MIK = t => t.includes('MIKTAR') || t === 'ADET' || t === 'ADEDI' || t === 'ADETI';
+  const birlestir = (a, b) => { const n = Math.max(a.length, (b || []).length), r = []; for (let i = 0; i < n; i++) r.push(sik(a[i]) + sik(b ? b[i] : '')); return r; };
+  function basliktaMi(satir, sonraki) {
+    const tek = satir.map(sik);
+    if (tek.some(t => MALZ.test(t)) && tek.some(MIK)) return 1;
+    if (!sonraki) return 0;
+    // Başlık sonraki satırda tek başına tamsa bu satır başlık değildir (ör. "MALZEME İSTEK FORMU" yazısı).
+    const st = sonraki.map(sik);
+    if (st.some(t => MALZ.test(t)) && st.some(MIK)) return 0;
+    if (tek.filter(Boolean).length < 2 || tek.some(t => t.includes('ISTEKFORMU'))) return 0;
+    const ik = birlestir(satir, sonraki);
+    return tek.some(Boolean) && ik.some(t => MALZ.test(t)) && ik.some(MIK) && !sonraki.some(c => typeof c === 'number') ? 2 : 0;
   }
   function sutunBul(a, b) {
     const s = {};
-    const n = Math.max(a.length, (b || []).length);
-    for (let i = 0; i < n; i++) {
-      const t = sik(a[i]) + sik(b ? b[i] : '');
-      if (s.jd == null && (t.includes('JDADVERS') || (t.includes('MALZEMENUMARASI') && !t.includes('LEO')))) s.jd = i;
+    birlestir(a, b).forEach((t, i) => {
+      if (!t) return;
+      if (s.jd == null && (t.includes('JDADVERS') || (/MALZEMENUMARASI|MALZEMENO|MALZEMEKODU|STOKKODU|STOKNO/.test(t) && !t.includes('LEO')))) s.jd = i;
       else if (s.leo == null && t.includes('LEO')) s.leo = i;
-      else if (s.ad == null && t.includes('TANIM')) s.ad = i;
+      else if (s.ad == null && /TANIM|MALZEMEADI|MALZEMECINSI|URUNADI/.test(t)) s.ad = i;
       else if (s.birim == null && t.includes('BIRIM')) s.birim = i;
-      else if (s.miktar == null && t.includes('MIKTAR')) s.miktar = i;
+      else if (s.miktar == null && MIK(t)) s.miktar = i;
       else if (s.bolum == null && t.includes('BOLUM')) s.bolum = i;
       else if (s.aciklama == null && t.includes('ACIKLAMA')) s.aciklama = i;
-    }
+    });
     return s;
   }
+  // Başlığın üstündeki satırlarda "Bölüm: X" / "Bölümü | X" yazıyorsa bölüm adı odur.
+  function ustBolum(satirlar, r, bas) {
+    for (let i = r - 1; i >= Math.max(bas, r - 8); i--) {
+      const row = satirlar[i] || [];
+      if (row.sayfaSonu || basliktaMi(row)) break;
+      for (let j = 0; j < row.length; j++) {
+        const h = String(row[j] == null ? '' : row[j]).trim();
+        if (!sik(h).includes('BOLUM')) continue;
+        const iki = h.split(/[:：]/);
+        if (iki.length > 1 && iki.slice(1).join(':').trim()) return iki.slice(1).join(':').trim();
+        for (let k = j + 1; k < row.length; k++) { const v = String(row[k] == null ? '' : row[k]).trim(); if (v) return v; }
+      }
+    }
+    return '';
+  }
+  const sayfaAdiAnlamli = n => n && !/^(SAYFA|SHEET|TABLO|PAGE)\d*$/.test(sik(n));
 
   function formlariOku(satirlar) {
     const formlar = [];
-    let s = null, f = null;
+    let s = null, f = null, sonBit = 0;
     for (let r = 0; r < satirlar.length; r++) {
       const row = satirlar[r] || [];
       const metin = row.map(sik).join('|');
-      if (basliktaMi(row)) {
+      const bt = basliktaMi(row, satirlar[r + 1]);
+      if (bt) {
         const sonraki = satirlar[r + 1] || [];
-        const devam = sonraki.some(c => sik(c)) && !sonraki.some(c => !isNaN(sayi(c)) && sik(c));
+        const devam = bt === 2 || (sonraki.some(c => sik(c)) && !sonraki.some(c => !isNaN(sayi(c)) && sik(c)));
         s = sutunBul(row, devam ? sonraki : null);
+        const ust = ustBolum(satirlar, r, sonBit), basSatir = row.satirNo || r + 1;
         if (devam) r++;
-        f = { no: formlar.length + 1, satir: r + 1, kalemler: [] };
+        f = { no: formlar.length + 1, satir: basSatir, kalemler: [], sayfa: row.sayfa || '', bolumUst: ust };
         formlar.push(f);
         continue;
       }
+      if (!row.length && satirlar[r] && satirlar[r].sayfaSonu) { f = null; sonBit = r; continue; }
       if (!f) continue;
-      if (metin.includes('TALEBIYAPAN') || metin.includes('MALZEMEISTEKFORMU')) { f = null; continue; }
+      if (metin.includes('TALEBIYAPAN') || metin.includes('MALZEMEISTEKFORMU')) { f = null; sonBit = r; continue; }
       const al = i => (i == null ? '' : row[i]);
       const ad = String(al(s.ad) || '').trim();
       const ho = al(s.miktar), mo = miktarOku(ho);
@@ -141,6 +171,11 @@
   // farklıdır: anahtar "L:kod"; hangi JD malzemesine ait olduğu bir kez sorulur, sonra koddan hatırlanır.
   // Satırın tarafı: 'f' = istek formu, 's' = LEO siparişi.
   const kodlu = k => String(k).startsWith('K:');
+  // Bölüm adı: satırın Bölüm hücresi → formda dolu ilk Bölüm hücresi → başlığın üstündeki "Bölüm: X" → sayfa adı → "Form N".
+  function formBolumu(f, k) {
+    const dolu = f.kalemler.find(x => x.bolumHam);
+    return (k && k.bolumHam) || (dolu && dolu.bolumHam) || f.bolumUst || (sayfaAdiAnlamli(f.sayfa) ? f.sayfa : '') || 'Form ' + f.no;
+  }
   function gruplar(formlar, ayar, siparis) {
     const G = new Map();
     const koy = (a, ad, satir) => {
@@ -152,11 +187,10 @@
       G.set(r, g);
     };
     for (const f of formlar || []) {
-      const dolu = f.kalemler.find(k => k.bolumHam);
       for (const k of f.kalemler) {
         const jd = 'jd' in k ? k.jd : k.kod;
         const ad = k.ad || (jd ? 'JD ' + jd : '');
-        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: k.bolumHam || (dolu && dolu.bolumHam) || 'Form ' + f.no, form: f.no });
+        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle });
       }
     }
     for (const k of siparis || []) koy(k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
@@ -280,7 +314,7 @@
       // Bu malzemeye sonradan bağlanan kodsuz adlar / LEO kodları ("Ayır" ile ayrılabilir).
       ekler: [...g.anahtarlar.entries()].filter(([k]) => k !== g.kok).map(([anahtar, ad]) => ({ anahtar, ad })),
       birimler, karisik: birimler.length > 1, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
-      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam })),
+      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle })),
       okunamayan: f.filter(x => x.okunamadi).length,
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };
@@ -347,6 +381,6 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { kodlu, miktarOku, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  const SK = { kodlu, miktarOku, formBolumu, formlariOku, siparisOku, kontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);
