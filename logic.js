@@ -198,7 +198,7 @@
       for (const k of f.kalemler) {
         const jd = 'jd' in k ? k.jd : k.kod;
         const ad = k.ad || (jd ? 'JD ' + jd : '');
-        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle, yerDegisti: !!k.yerDegisti });
+        if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle, yerDegisti: !!k.yerDegisti, kodEski: k.kodEski || '' });
       }
     }
     for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '', birimHam: k.birimHam || '' });
@@ -334,7 +334,7 @@
       // Adı birebir aynı olduğu için sormadan bağlananlar (kullanıcıya bildirilir).
       otomatik: g.otomatik || [],
       birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
-      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle, yerDegisti: x.yerDegisti })),
+      parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle, yerDegisti: x.yerDegisti, kodEski: x.kodEski, jd: x.jd })),
       okunamayan: f.filter(x => x.okunamadi).length,
       siparis: s.map(x => ({ ad: x.ad, kod: x.kod, jd: x.jd || '', birim: x.birimHam || '', miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };
@@ -440,6 +440,60 @@
 
   const varsayilanAyar = () => ({ ayni: {}, ayri: {}, gorunenAd: {}, adlar: {} });
 
-  const SK = { kodlu, miktarOku, formBolumu, formlariOku, siparisOku, kontrol, duzeltmeKontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
+  // ---------- Malzeme hafızası (0.19) ----------
+  // Her kayıttan JD kodu ↔ ad öğrenilir. Hafıza = kayıt başına anlık görüntü: { kayitlar: { id: { zaman, s: [[jd, ad, 'f'|'s'], ...] } }, dogru: { 'adAnahtar|jd': 1 } }.
+  // Geçmiş'ten kayıt silinse de hafızada kalır. Uyarılar sadece ÖNCEKİ kayıtlarla karşılaştırılır (açık kayıt hariç).
+  const grupJd = g => kodlu(g.kok) ? g.kok.slice(2) : ([...g.anahtarlar.keys()].find(kodlu) || '').slice(2);
+  // haric: cevaplanmamış kod uyarısı olan form satırları (form|satir); yanlış kod hafızaya girmesin diye öğrenilmez.
+  function hafizaOgren(G, haric) {
+    const S = new Map();
+    for (const g of G || []) {
+      const gj = grupJd(g);
+      for (const x of g.satirlar) {
+        const jd = x.jd || gj; if (!jd || !x.ad || /^JD \d/.test(x.ad)) continue;
+        if (haric && x.taraf === 'f' && haric.has(x.form + '|' + x.satir)) continue;
+        S.set(jd + '|' + adAnahtar(x.ad) + '|' + x.taraf, [jd, x.ad, x.taraf]);
+      }
+    }
+    return [...S.values()];
+  }
+  function hafizaDizin(H, haric) {
+    const kodlar = new Map(), adlar = new Map();
+    const K = (H && H.kayitlar) || {};
+    for (const id of Object.keys(K).sort((a, b) => K[a].zaman - K[b].zaman)) {
+      if (String(id) === String(haric)) continue;
+      const z = K[id].zaman;
+      for (const [jd, ad, t] of K[id].s || []) {
+        const a = adAnahtar(ad); if (!a) continue;
+        const k = kodlar.get(jd) || { jd, leo: '', adlar: new Map(), zaman: 0 };
+        if (t === 's') k.leo = ad; else k.adlar.set(a, ad);
+        k.zaman = Math.max(k.zaman, z); kodlar.set(jd, k);
+        const m = adlar.get(a) || new Map(); m.set(jd, Math.max(m.get(jd) || 0, z)); adlar.set(a, m);
+      }
+    }
+    return { kodlar, adlar };
+  }
+  // Formdaki ad hafızada başka JD koduyla kayıtlıysa (ya da form satırında kod yoksa) uyarı.
+  // "Ayır" denmiş ad-kod çifti (ayar.ayri) uyarılmaz.
+  function hafizaUyarilari(G, dizin, dogru, ayar) {
+    const U = [], gor = new Set();
+    for (const g of G || []) {
+      const kodluGrup = !!grupJd(g);
+      for (const x of g.satirlar) {
+        if (x.taraf !== 'f' || (!x.jd && kodluGrup)) continue;
+        const a = adAnahtar(x.ad), m = a && dizin.adlar.get(a);
+        if (!m || m.has(x.jd) || (dogru && dogru[a + '|' + (x.jd || '')])) continue;
+        const ayri = jd => ayar && ayar.ayri && (ayar.ayri[cift(a, 'K:' + jd)] || ayar.ayri[cift(x.anahtar || a, 'K:' + jd)]);
+        const aday = [...m.entries()].filter(([jd]) => !ayri(jd)).sort((p, q) => q[1] - p[1]);
+        if (!aday.length) continue;
+        const oneri = aday[0][0], k = dizin.kodlar.get(oneri);
+        const id = x.form + '|' + x.satir; if (gor.has(id)) continue; gor.add(id);
+        U.push({ id, form: x.form, satir: x.satir, bolum: x.bolum, ad: x.ad, jd: x.jd || '', anahtar: a, oneri, oneriAd: (k && (k.leo || [...k.adlar.values()][0])) || '' });
+      }
+    }
+    return U;
+  }
+
+  const SK = { hafizaOgren, hafizaDizin, hafizaUyarilari, kodlu, miktarOku, formBolumu, formlariOku, siparisOku, kontrol, duzeltmeKontrol, gruplar, sorular, ayniYap, ayriYap, ayir, liste, benzerAd, adAnahtar, kok, varsayilanAyar, csvMetni, benzerlik, sik, birim };
   if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : globalThis);

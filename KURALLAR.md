@@ -38,6 +38,14 @@ Gerçek Excel'lerle denedikten sonra kullanıcı: "isim üzerinden gidince çok 
 
 - 0.18 (11.12.2026, kullanıcı: "birebir aynıysa doğru kabul edilsin ama bana haberin olsun diye söylesin"): formda JD kodu yazılmamış satırın adı bir JD malzemesinin **LEO'daki adıyla** da harfi harfine aynıysa sormadan bağlanır (önceden sadece formdaki adla). İki LEO satırı birbirine bağlanmaz. Böyle sormadan bağlananlar için Kontrol'de ve Birleşik liste'de mavi kabarık kutu: "ℹ N malzemeyi adı birebir aynı olduğu için aynı kabul ettim · Haberin olsun". Dokununca liste (hangi formdaki ad → hangi JD malzemesi) ve her birinde "Ayır"; "Tamam, gördüm" o kayıtta kutuyu gizler (yeni bağlanan çıkarsa yine görünür). Kartta mavi "ℹ adı aynı, eşleştirdim" etiketi.
 
+- 0.19 (11.12.2026, kullanıcı isteği "ajan"; A yolu seçildi, örnek resim onaylandı): **Malzeme hafızası**.
+  - Program her yüklenen listeden (formlar ve LEO) JD kodunu ve yanında yazan adı öğrenir. Hafıza telefonda, Geçmiş'ten ayrı tutulur (`siparis-kontrol-hafiza-v1`); Geçmiş'ten kayıt silinse de hafızadan silinmez. Hafıza o kaydın son halinden öğrenir (kod düzeltilirse düzeltilmiş hali); kod uyarısı cevaplanmamış satırlar öğrenilmez (yanlış kod hafızaya girmesin, gelecek ay yine uyarsın).
+  - **Kod aynı, ad farklı:** aynı malzeme sayılır; malzeme ayrıntısında mavi bilgi "Bu kod hafızada X adıyla kayıtlı".
+  - **Ad hafızada başka kodla kayıtlı** (adı harfi harfine aynı; büyük-küçük harf, boşluk, Türkçe harf farkı sayılmaz): turuncu kutu "⚠ N malzemenin kodu hafızayla uyuşmuyor". Her birinde "Kodu X yap" (o kayıttaki form satırlarının JD kodu değişir) ve "Kod doğru, böyle kalsın" (hafızaya yazılır, bir daha uyarmaz). Formda JD kodu boş ama adı hafızada kayıtlıysa da aynı kutuda "Kodu X yap" önerilir. Karşılaştırma sadece **önceki kayıtlarla** yapılır.
+  - Ayarlar → **Malzeme hafızası**: tek liste (ay seçici yok, ay bilgisi gösterilmez), arama (ad ya da JD kodu). Her kod için LEO'daki adı ve formlarda yazılan adlar.
+  - **Hafızayı yedekle** (ayrı düğme, kullanıcı seçti): hafıza tek dosya olarak paylaşılır (mail). **Yedekten yükle**: o dosya seçilir, hafızaya eklenir. Safari verileri silinirse ya da telefon değişirse geri getirmek için.
+  - İlk sekmede yüklenen **istek formlarında** (ad, JD kodu, bölüm) ve **LEO listesinde** (ad, JD kodu) arama kutusu.
+
 ## 0.7 (08.12.2026): yeni kural, kullanıcı kararı
 İş yeri LEO programına geçti. Kodlar formlarda güvenilir yazılmıyor (LEO sütunu da sık hatalı), siparişler malzeme **adından** açılıyor. Bu yüzden:
 - **Önce istek formları yüklenir**, birleşik liste çıkar; kullanıcı siparişi bu listeye bakarak LEO'da açar. Eski sipariş listesi yükleme, Rapor, düzeltme ekranı ve Düzeltilmiş Sipariş Excel'i **kaldırıldı**.

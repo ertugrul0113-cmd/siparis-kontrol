@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.18 · 11.12.2026';
+  const SURUM = '0.19 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -27,7 +27,7 @@
 
   // ---------- Oturum durumu ----------
   // sonra: "Sonra" denilen sorular (sadece bu oturumda, hatırlanmaz).
-  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', kara: '', duz: {}, uyari: null, otoGoruldu: [], yukleniyor: '', ayarSayfa: null };
+  const D = { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, G: [], Q: [], L: null, K: null, kfiltre: 0, ara: '', kara: '', duz: {}, uyari: null, otoGoruldu: [], yukleniyor: '', ayarSayfa: null, fara: '', sara: '', hara: '', HU: [] };
 
   // ---------- Geçmiş ----------
   // Her form yüklemesi tarihiyle telefonda saklanır (kullanıcı isteği, 09.12.2026); LEO siparişi aynı kayda eklenir.
@@ -46,6 +46,28 @@
     Object.assign(D, { form: k.form, formDosya: k.formDosya, okunmayanSayfa: k.okunmayanSayfa || [], sip: k.sip, sipDosya: k.sipDosya, kayitId: k.id, durum: { sonra: {} }, ara: '', kara: '', duz: k.duz || {}, uyari: k.uyari || null, otoGoruldu: k.otoGoruldu || [] });
     hesapla(); toast(zamanYaz(k.zaman) + ' kaydı açıldı.');
   }
+  // ---------- Malzeme hafızası (0.19, kullanıcı isteği) ----------
+  // Geçmiş'ten ayrı tutulur: kayıt silinse de hafızada kalır. Her hesapta açık kaydın son hali öğrenilir.
+  const HAFIZA = 'siparis-kontrol-hafiza-v1';
+  function hafizaYukle() { try { const h = JSON.parse(localStorage.getItem(HAFIZA) || 'null'); if (h && h.kayitlar) return Object.assign({ dogru: {} }, h); } catch (e) { } return { v: 1, kayitlar: {}, dogru: {} }; }
+  function hafizaKaydet() { try { localStorage.setItem(HAFIZA, JSON.stringify(hafiza)); } catch (e) { toast('Telefonda yer kalmadı; malzeme hafızası kaydedilemedi.'); } }
+  let hafiza = hafizaYukle();
+  // İlk açılışta Geçmiş'teki eski kayıtlar da hafızaya öğretilir.
+  (function () {
+    let yeni = 0;
+    for (const k of gecmis()) {
+      if (!k.form || hafiza.kayitlar[k.id]) continue;
+      try { hafiza.kayitlar[k.id] = { zaman: k.zaman, s: SK.hafizaOgren(SK.gruplar(k.form, ayar, k.sip)) }; yeni++; } catch (e) { }
+    }
+    if (yeni) hafizaKaydet();
+  })();
+  function hafizaOgret() {
+    if (!D.kayitId || !D.form) return;
+    const s = SK.hafizaOgren(D.G, new Set(D.HU.map(u => u.id))), eski = hafiza.kayitlar[D.kayitId];
+    if (eski && JSON.stringify(eski.s) === JSON.stringify(s)) return;
+    hafiza.kayitlar[D.kayitId] = { zaman: D.kayitId, s }; hafizaKaydet();
+  }
+
   const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
   const zamanYaz = z => { const d = new Date(z), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   const ayYaz = z => { const d = new Date(z); return AYLAR[d.getMonth()] + ' ' + d.getFullYear(); };
@@ -62,6 +84,12 @@
   function ayarIleri() { T[3].className = 'scr pl'; $('d3').className = 'scr'; $('d3').scrollTop = 0; }
   function ayarGeri(sessiz) { D.ayarSayfa = null; $('d3').className = 'scr pr'; if (!sessiz) T[3].className = 'scr'; }
   document.querySelectorAll('#tb button').forEach(b => b.onclick = () => sekme(+b.dataset.i));
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-kg]'); if (!b) return;
+    const [no, satir] = b.dataset.kg.split('|').map(Number), k = formKalemi(no, satir); if (!k || !k.kodEski) return;
+    if (!confirm('Formdaki kod geri gelsin mi?')) return;
+    k.jd = k.kodEski === '-' ? '' : k.kodEski; delete k.kodEski; kayitKaydet(); sayfaKapat(); hesapla(); toast('Geri alındı.');
+  });
   function sayfaAc(html) { $('st').innerHTML = '<div class="gb"></div>' + html; $('st').scrollTop = 0; $('ov').classList.add('on'); $('st').classList.add('on'); }
   function sayfaKapat() { $('ov').classList.remove('on'); $('st').classList.remove('on'); }
   $('ov').onclick = () => { sayfaKapat(); ciz1(); };
@@ -133,8 +161,8 @@
 
   // ---------- Hesap ----------
   function hesapla() {
-    if (D.form) { D.G = SK.gruplar(D.form, ayar, D.sip); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); D.K = D.sip ? SK.kontrol(D.G, ayar, D.duz) : null; }
-    else { D.G = []; D.Q = []; D.L = null; D.K = null; }
+    if (D.form) { D.G = SK.gruplar(D.form, ayar, D.sip); D.Q = SK.sorular(D.G, ayar, D.durum); D.L = SK.liste(D.G, ayar); D.K = D.sip ? SK.kontrol(D.G, ayar, D.duz) : null; D.HD = SK.hafizaDizin(hafiza, D.kayitId); D.HU = SK.hafizaUyarilari(D.G, D.HD, hafiza.dogru, ayar); hafizaOgret(); }
+    else { D.G = []; D.Q = []; D.L = null; D.K = null; D.HU = []; }
     cizHepsi();
   }
   function cizHepsi() { ciz0(); ciz1(); ciz2(); ciz3(); cizAyarDetay(); }
@@ -195,11 +223,13 @@
       ${D.yukleniyor === 'form' ? yuk : D.form ? dosya(D.formDosya, bilgi, 'kapat', 'Kapat') + `<div class="cl tp" id="formlarAc" style="font-size:15px"><span class="f1">Okunan formlar ve bölümler</span>${IC.chev}</div>` + ((D.okunmayanSayfa || []).length ? `<div class="cl" style="color:var(--rT);font-size:14px">⚠ Bu sayfalarda form bulunamadı: ${D.okunmayanSayfa.map(esc).join(', ')}</div>` : '') : ''}
       <div class="cl tp xl" id="excelSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
       <div class="cl tp ft" id="fotoSec">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
+      ${D.form ? `<div class="se" style="margin-top:10px">${IC.search}<input id="fAra" placeholder="Formlarda ara: ad, JD kodu, bölüm" value="${esc(D.fara)}" autocomplete="off"></div><div id="fSonuc"></div>` : ''}
       <div class="sm" style="text-align:center;margin-top:12px">${D.form ? (D.Q.length ? '<button class="lb" id="soruAc">' + D.Q.length + ' benzer malzeme sorusu bekliyor</button>' : 'Birleşik liste hazır, Birleşik liste sekmesine bakabilirsin') : 'Formları yükleyince birleşik liste kendiliğinden hazırlanır'}</div>
       <div class="shk">LEO siparişi</div><div class="gr">
       ${D.yukleniyor === 'sip' ? yuk : D.sip ? dosya(D.sipDosya, D.sip.length + ' satır', 'sipKaldir', 'Kaldır') : ''}
       <div class="cl tp xl" id="sipSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
       <div class="cl tp ft" id="sipFoto">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
+      ${D.sip ? `<div class="se" style="margin-top:10px">${IC.search}<input id="sAra" placeholder="LEO listesinde ara: ad, JD kodu" value="${esc(D.sara)}" autocomplete="off"></div><div id="sSonuc"></div>` : ''}
       <div class="sm" style="margin:8px 16px">Siparişi LEO'da açtıktan sonra listesini (LEO kodu · JD kodu · Ürün adı · Miktar) yükle. Kontrol sekmesinde formlarla JD koduna göre karşılaştırılır.</div>
       <div class="sha">Geçmiş (${G.length})</div>
       <div class="gr">${G.map(k => `<div class="cl tp" data-gc="${k.id}"><div class="f1">${ayYaz(k.zaman)}${k.id === D.kayitId ? ' <span class="ip i-b">Açık</span>' : ''}<div class="sm">${zamanYaz(k.zaman)} · ${esc(k.formDosya)}${k.sip ? ' · LEO siparişi ✓' : ''}</div></div><button class="sil" data-gs="${k.id}">Sil</button></div>`).join('') || '<div class="cl sm">Henüz kayıt yok. Yüklediğin formlar burada tarihiyle saklanır.</div>'}</div>`;
@@ -208,6 +238,9 @@
     const formVar = () => D.form || (toast('Önce istek formlarını yükle ya da geçmişten bir ay aç.'), false);
     $('sipSec').onclick = () => { if (formVar()) $('fSip').click(); };
     $('sipFoto').onclick = () => { if (formVar()) $('pSip').click(); };
+    if ($('fAra')) { $('fAra').oninput = e => { D.fara = e.target.value; aramaCiz(); }; }
+    if ($('sAra')) { $('sAra').oninput = e => { D.sara = e.target.value; aramaCiz(); }; }
+    aramaCiz();
     if ($('soruAc')) $('soruAc').onclick = soruGoster;
     if ($('formlarAc')) $('formlarAc').onclick = formlarGoster;
     if ($('kapat')) $('kapat').onclick = () => { Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, durum: { sonra: {} }, duz: {}, uyari: null }); sayfaKapat(); hesapla(); toast('Kapatıldı. Geçmişten yeniden açabilirsin.'); };
@@ -220,6 +253,23 @@
       if (D.kayitId === id) Object.assign(D, { form: null, formDosya: '', sip: null, sipDosya: '', kayitId: null, duz: {}, uyari: null });
       hesapla(); toast('Kayıt silindi.');
     });
+  }
+
+  // İlk sekmede yüklenen listelerde arama (0.19). Bulunan kısım sarıyla işaretlenir.
+  function isaretle(metin, q) {
+    const m = String(metin == null ? '' : metin), i = q ? m.toLocaleLowerCase('tr').indexOf(q.toLocaleLowerCase('tr')) : -1;
+    return i < 0 ? esc(m) : esc(m.slice(0, i)) + '<mark>' + esc(m.slice(i, i + q.length)) + '</mark>' + esc(m.slice(i + q.length));
+  }
+  function aramaCiz() {
+    const ciz = (id, q, satirlar) => {
+      const el = $(id); if (!el) return;
+      q = q.trim(); if (!q) { el.innerHTML = ''; return; }
+      const sq = SK.sik(q), B = satirlar.filter(x => x.ara.some(a => SK.sik(a).includes(sq)));
+      el.innerHTML = '<div class="gr">' + (B.slice(0, 40).map(x => `<div class="cl" style="font-size:15px"><div class="f1">${isaretle(x.ad, q)}<div class="sm">${x.alt.map(a => isaretle(a, q)).join(' · ')}</div></div><b style="white-space:nowrap">${esc(x.mik)}</b></div>`).join('')
+        + (B.length > 40 ? `<div class="cl sm">ve ${B.length - 40} sonuç daha</div>` : '') || '<div class="cl sm">Bulunamadı.</div>') + '</div>';
+    };
+    if (D.form) ciz('fSonuc', D.fara, D.form.flatMap(f => f.kalemler.map(k => { const jd = 'jd' in k ? k.jd : k.kod, b = SK.formBolumu(f, k); return { ad: k.ad || '', alt: [b, jd ? 'JD ' + jd : 'JD kodu yok'], ara: [k.ad, jd, b], mik: k.okunamadi ? '?' : k.miktar + (k.birimHam ? ' ' + k.birimHam : '') }; })));
+    if (D.sip) ciz('sSonuc', D.sara, D.sip.map(k => ({ ad: k.ad || '', alt: [k.jd ? 'JD ' + k.jd : (k.kod ? 'LEO ' + k.kod : '')].filter(Boolean), ara: [k.ad, k.jd, k.kod], mik: k.miktar + (k.birimHam ? ' ' + k.birimHam : '') })));
   }
 
   // Hangi formlar hangi bölüm adıyla okundu (eksik form var mı diye bakmak için).
@@ -361,6 +411,46 @@
     $('otoTamam').onclick = () => { D.otoGoruldu = [...new Set((D.otoGoruldu || []).concat(L.map(x => x.id)))]; kayitKaydet(); sayfaKapat(); cizHepsi(); };
   }
 
+  // ---------- Kod hafızayla uyuşmuyor (0.19) ----------
+  const kodKutu = () => D.HU.length ? `<button class="turuncu" data-hu="1">⚠ ${D.HU.length} malzemenin kodu hafızayla uyuşmuyor<span>Kod yanlış yazılmış olabilir. Görmek için dokun.</span></button>` : '';
+  const kodKur = kap => kap.querySelectorAll('[data-hu]').forEach(e => e.onclick = kodGoster);
+  function formKalemi(no, satir) { const f = (D.form || []).find(x => x.no === no); return f && f.kalemler.find(k => k.satir === satir); }
+  function kodGoster() {
+    const U = D.HU;
+    if (!U.length) { sayfaKapat(); return; }
+    sayfaAc(`<div style="font-weight:700;font-size:19px">Kod hafızayla uyuşmuyor</div>
+      <div class="sm" style="margin:4px 0 12px">Bu adlar önceki listelerde başka JD koduyla açılmış. Kod yanlış yazılmış olabilir.</div>
+      ${U.map((u, i) => `<div class="kk k-o" style="cursor:default">
+        <div class="hbas">${esc(u.bolum)} formunda yazılan</div>
+        <div class="ket">${u.jd ? `<span class="e3 eor">JD ${esc(u.jd)}</span>` : '<span class="e3 eko">JD kodu yok</span>'}</div>
+        <div class="kad">${esc(u.ad)}</div>
+        <div class="okk">↓</div>
+        <div class="hbas">Hafızaya göre bu malzemenin kodu</div>
+        <div class="ket"><span class="e3 ejd">JD ${esc(u.oneri)}</span></div>
+        <div class="kad">${esc(u.oneriAd)}</div>
+        <button class="tus3 t-g" data-hy="${i}">Kodu ${esc(u.oneri)} yap</button>
+        <button class="tus3 t-n" data-hd="${i}">Kod doğru, böyle kalsın</button></div>`).join('')}
+      <button class="lb" id="huKapat" style="display:block;width:100%;margin-top:12px">Kapat</button>`);
+    $('huKapat').onclick = sayfaKapat;
+    $('st').querySelectorAll('[data-hy]').forEach(e => e.onclick = () => {
+      const u = U[+e.dataset.hy], k = formKalemi(u.form, u.satir); if (!k) return;
+      k.kodEski = k.jd || k.kod || '-'; k.jd = u.oneri;
+      kayitKaydet(); hesapla(); toast('Kod ' + u.oneri + ' yapıldı.'); kodGoster();
+    });
+    $('st').querySelectorAll('[data-hd]').forEach(e => e.onclick = () => {
+      const u = U[+e.dataset.hd]; hafiza.dogru[u.anahtar + '|' + u.jd] = 1; hafizaKaydet();
+      hesapla(); toast('Tamam, bu kodu bir daha sormam.'); kodGoster();
+    });
+  }
+  // Kod aynı ama ad farklıysa sadece bilgi.
+  function hafizaNot(r) {
+    const k = r.jd && D.HD && D.HD.kodlar.get(r.jd); if (!k) return '';
+    const ad = k.leo || [...k.adlar.values()][0]; if (!ad) return '';
+    const simdi = new Set(r.parcalar.map(p => SK.adAnahtar(p.ad)).concat((r.siparis || []).map(x => SK.adAnahtar(x.ad)), [SK.adAnahtar(r.ad)]));
+    if (simdi.has(SK.adAnahtar(ad))) return '';
+    return `<div class="hnot">ℹ Bu kod hafızada <b>${esc(ad)}</b> adıyla kayıtlı. Aynı malzeme saydım.</div>`;
+  }
+
   // ---------- 1: Birleşik liste ----------
   const miktarYaz = r => r.birimler.map(b => b.toplam + (b.birim ? ' ' + b.birim : '')).join(' + ');
   function ciz1() {
@@ -372,7 +462,7 @@
       <div class="se">${IC.search}<input id="ara" placeholder="Malzeme, JD kodu ya da bölüm ara" value="${esc(D.ara)}" autocomplete="off"></div>
       ${D.Q.length ? `<div class="gr" style="margin-top:14px;background:var(--oB)"><button class="cl tp" id="soruAc1" style="width:100%;background:none;color:var(--oT);text-align:left">${IC.help}<div class="f1"><div style="font-weight:600">${D.Q.length} benzer malzeme sorusu bekliyor</div><div style="font-size:13px">Cevaplamadan aynı malzemeler ayrı satırlarda kalır</div></div>${IC.chev}</button></div>` : ''}
       <div class="gr" style="margin-top:14px;background:${tamam ? 'var(--gB)' : 'var(--rB)'}"><div class="cl" style="background:none;color:${tamam ? 'var(--gT)' : 'var(--rT)'}">${IC.check}<div class="f1"><div style="font-weight:600">${B.kaynakSatir} form satırı → ${B.satirlar.length} malzeme</div><div style="font-size:13px">${tamam ? 'Adetler formlarla aynı' : B.okunamayan ? 'KONTROL ET' : 'TOPLAM TUTMUYOR'}${B.okunamayan ? ' · <b>' + B.okunamayan + ' satırın miktarı okunamadı</b>' : ''}${B.satirlar.some(r => r.karisik) ? ' · ' + B.satirlar.filter(r => r.karisik).length + ' malzemede birimler karışık' : ''}</div></div></div></div>
-      <div style="margin-top:14px">${otoKutu()}</div>
+      <div style="margin-top:14px">${kodKutu()}${otoKutu()}</div>
       <button class="pb" id="gonder">${IC.mail}Mail ile gönder</button>
       <div class="sh" id="mh"></div><div class="gr" id="ml"></div>
       <button class="pb" id="gonder2">${IC.mail}Mail ile gönder</button>`;
@@ -391,13 +481,13 @@
     cizListe();
     if ($('soruAc1')) $('soruAc1').onclick = soruGoster;
     $('gonder').onclick = $('gonder2').onclick = () => gonderSayfasi(B);
-    otoKur(T[1]);
+    otoKur(T[1]); kodKur(T[1]);
   }
 
   // Bir malzemenin ayrıntısı: bölümler, farklı yazılışlar (Ayır), listede görünen ad (Değiştir).
   const parcaMiktar = p => p.okunamadi
     ? `<span style="color:var(--rT);text-align:right">⚠ Okunamadı<div class="sm">Excel'de: ${p.miktarHam ? '"' + esc(p.miktarHam) + '"' : 'boş'}</div><button class="lb" data-gir="${p.form}|${p.satir}" style="margin-top:4px">Miktarı gir</button></span>`
-    : `<span style="text-align:right">${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}${p.elle ? `<div class="sm">elle girildi · <button class="lb" data-gir="${p.form}|${p.satir}" style="font-size:13px">değiştir</button></div>` : ''}${p.yerDegisti ? '<div class="sm" style="color:var(--oT)">Formda Miktar ile Birim yer değiştirmiş yazılmış</div>' : ''}</span>`;
+    : `<span style="text-align:right">${p.miktar}${p.birim ? ' ' + esc(p.birim) : ''}${p.elle ? `<div class="sm">elle girildi · <button class="lb" data-gir="${p.form}|${p.satir}" style="font-size:13px">değiştir</button></div>` : ''}${p.yerDegisti ? '<div class="sm" style="color:var(--oT)">Formda Miktar ile Birim yer değiştirmiş yazılmış</div>' : ''}${p.kodEski ? `<div class="sm" style="color:var(--oT)">kod hafızadan düzeltildi (formda ${esc(p.kodEski === '-' ? 'boş' : p.kodEski)}) · <button class="lb" data-kg="${p.form}|${p.satir}" style="font-size:13px">geri al</button></div>` : ''}</span>`;
   // Okunamayan miktarı kullanıcı elle girer; kayda yazılır (geçmişte de kalır).
   function girKur() {
     $('st').querySelectorAll('[data-gir]').forEach(e => e.onclick = () => {
@@ -431,6 +521,7 @@
     sayfaAc(`<div style="font-weight:600;font-size:19px">${esc(r.ad)}</div>
       <div class="sm" style="margin-top:2px">${r.jd ? 'JD kodu ' + esc(r.jd) : '<span class="ip i-o">Formda JD kodu yazılmamış</span>'}</div>
       <div style="font-size:17px;margin-top:4px">${esc(miktarYaz(r))}${r.karisik ? ' <span class="ip i-r">⚠ Birimler karışık</span>' : ''}</div>
+      ${hafizaNot(r)}
       ${r.okunamayan ? '<div class="sm" style="margin-top:6px;color:var(--rT)">Bazı bölümlerin miktarı Excel’den okunamadı; toplama katılmadı. Aşağıda Excel’de ne yazdığı görünüyor.</div>' : ''}${r.formBirimleri ? '<div class="sm" style="margin-top:6px">Formlarda farklı birimler var (' + esc(r.formBirimleri) + '); hepsi adet sayılıp toplandı.</div>' : ''}
       <div class="sha" style="margin-left:2px">Bölümler</div>
       <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('')}</div>
@@ -479,7 +570,7 @@
         : U && U.tutan.length ? `<div class="uy3 uyg"><div class="uyb">✓ ${U.tutan.length} düzeltmenin hepsi LEO'yla tutuyor</div><button class="lb" id="uyKapat">Tamam</button></div>` : ''}
       ${okunamayan ? `<button class="mor" id="morMiktar">⚠ ${okunamayan} malzemede formdaki miktar okunamadı<span>Toplam yanlış olabilir. Önce bunlara bak, miktarı elle gir.</span></button>` : ''}
       ${D.Q.length ? `<button class="mor" id="soruAc2">? ${D.Q.length} benzer malzeme sorusu bekliyor<span>Cevaplanmazsa aynı malzeme hem "Formda yok" hem "LEO'da yok" görünebilir.</span></button>` : ''}
-      ${otoKutu()}
+      ${kodKutu()}${otoKutu()}
       <div class="kalan3"><button data-v="0" class="kb-r">Kalan hata<b>${K.sorunlu}</b></button><button data-v="1" class="kb-g">Düzeltildi<b>${K.duzeltildi}</b></button><button data-v="2" class="kb-n">Doğru<b>${K.dogru}</b></button></div>
       <div class="se" style="margin-bottom:10px">${IC.search}<input id="kara" placeholder="Malzeme adı ya da JD kodu ara" value="${esc(D.kara)}" autocomplete="off"></div>
       <div class="sg">${seg(0, 'Sorunlu', K.sorunlu, 'background:var(--red);color:#fff')}${seg(1, 'Düzeltildi', K.duzeltildi, 'background:var(--green);color:#fff')}${seg(2, 'Doğru', K.dogru, 'background:#8e8e93;color:#fff')}${seg(3, 'Tümü')}</div>
@@ -495,7 +586,7 @@
     $('kara').oninput = e => { D.kara = e.target.value; cizKartlar(); };
     if ($('soruAc2')) $('soruAc2').onclick = soruGoster;
     if ($('morMiktar')) $('morMiktar').onclick = () => kontrolDetay(K.satirlar.find(r => r.durum === 'MIKTAR'));
-    otoKur(T[2]);
+    otoKur(T[2]); kodKur(T[2]);
     if ($('uyKapat')) $('uyKapat').onclick = () => { D.uyari = null; kayitKaydet(); ciz2(); };
     cizKartlar();
   }
@@ -513,7 +604,7 @@
     else if (r.durum === 'DUZELTILDI') dugmeler = `<div class="sm" style="margin:4px 4px 0">${esc(zamanYaz(d.zaman))} · ${esc(ne)}</div><button class="tus3 t-r" id="geriAl">Geri al</button>`;
     sayfaAc(`${yer >= 0 ? `<div class="hsira">Hata ${yer + 1} / ${sira.length}</div>` : ''}
       ${kartHtml(r, true)}
-      ${ACK[r.durum] ? `<div class="sm" style="margin:2px 4px 0">${ACK[r.durum]}</div>` : ''}
+      ${ACK[r.durum] ? `<div class="sm" style="margin:2px 4px 0">${ACK[r.durum]}</div>` : ''}${hafizaNot(r)}
       ${dugmeler ? `<div class="sha" style="margin-left:2px">${r.durum === 'DUZELTILDI' ? 'Yaptığın düzeltme' : "LEO'da düzelttin mi?"}</div>${dugmeler}` : ''}
       ${yer >= 0 && sira.length > 1 ? `<button class="lb" id="sonraki" style="display:block;width:100%;margin-top:14px">Bunu atla, sıradaki hata ›</button>` : ''}
       <div class="sha" style="margin-left:2px">İstek formları</div>
@@ -586,6 +677,7 @@
   // ---------- 2: Ayarlar ----------
   const AYAR = {
     ayni: { ad: 'Bağlanan malzemeler', aciklama: 'Hangi LEO kodunun ve formda kodsuz yazılan hangi adın hangi JD malzemesine ait olduğunu onayladın. Bunlar bir daha sorulmaz. Sil dersen bağ kopar; bir dahaki yüklemede yeniden sorulabilir.' },
+    hafiza: { ad: 'Malzeme hafızası', aciklama: 'Yüklediğin listelerden öğrendiğim JD kodları ve adları. Geçmiş’ten kayıt silsen de burada kalır. Formda bir ad önceki listelerde başka kodla açılmışsa seni uyarırım.' },
     ayri: { ad: 'Ayrı sayılan malzemeler', aciklama: 'Benzese de farklı malzeme olduğunu söylediğin adlar. Bunlar bir daha sorulmaz. Sil dersen yeniden sorulabilir.' }
   };
   const adOku = k => (k.startsWith('K:') ? 'JD ' + k.slice(2) + ' · ' : k.startsWith('L:') ? 'LEO ' + k.slice(2) + ' · ' : '') + (ayar.adlar[k] || '');
@@ -594,7 +686,8 @@
     for (const k in ayar.ayni) { const r = ayar.ayni[k]; M.set(r, (M.get(r) || [r]).concat(k)); }
     return [...M.entries()].map(([r, uyeler]) => ({ r, uyeler, ad: ayar.gorunenAd[r] || adOku(r) })).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
   }
-  const sayi = t => t === 'ayni' ? ayniGruplar().length : Object.keys(ayar.ayri).length;
+  const hafizaListe = () => [...SK.hafizaDizin(hafiza, null).kodlar.values()].map(k => ({ jd: k.jd, leo: k.leo, adlar: [...k.adlar.entries()].filter(([a]) => a !== SK.adAnahtar(k.leo)).map(x => x[1]) })).map(k => Object.assign(k, { bas: k.leo || k.adlar[0] || '' })).sort((a, b) => a.bas.localeCompare(b.bas, 'tr'));
+  const sayi = t => t === 'ayni' ? ayniGruplar().length : t === 'hafiza' ? SK.hafizaDizin(hafiza, null).kodlar.size : Object.keys(ayar.ayri).length;
   function ayarDegisti() { ayarKaydet(); hesapla(); }
 
   function ciz3() {
@@ -615,6 +708,7 @@
   function cizAyarDetay() {
     const t = D.ayarSayfa; if (!t) return;
     let govde = '', n = 0;
+    if (t === 'hafiza') return hafizaSayfa();
     if (t === 'ayni') {
       const G = ayniGruplar(); n = G.length;
       govde = G.map(g => `<div class="sha" style="margin:18px 4px 6px;font-size:15px;color:var(--t1)">${esc(g.ad)}</div><div class="gr">${g.uyeler.filter(k => !SK.kodlu(k)).map(k => `<div class="cl" style="font-size:15px"><span class="f1">${esc(adOku(k))}</span><button class="sil" data-k="${esc(k)}">Sil</button></div>`).join('')}</div>`).join('') || '<div class="gr"><div class="cl sm">Henüz yok.</div></div>';
@@ -629,6 +723,45 @@
     $('d3').querySelectorAll('[data-k]').forEach(e => e.onclick = () => { if (confirm('"' + adOku(e.dataset.k) + '" bu gruptan ayrılsın mı?')) { SK.ayir(ayar, e.dataset.k, false); ayarDegisti(); toast('Silindi.'); } });
     $('d3').querySelectorAll('[data-p]').forEach(e => e.onclick = () => { if (confirm('Bu çift silinsin mi? Yeniden sorulabilir.')) { delete ayar.ayri[e.dataset.p]; ayarDegisti(); toast('Silindi.'); } });
   }
+
+  function hafizaSayfa() {
+    const L = hafizaListe();
+    $('d3').innerHTML = `<div class="nb"><button class="bk" id="ayGeri"><span style="font-size:28px;line-height:20px">&#x2039;</span>Ayarlar</button>Malzeme hafızası</div>
+      <div class="sm" style="margin:8px 4px 0">Hafızada ${L.length} malzeme var. ${AYAR.hafiza.aciklama}</div>
+      <div class="se" style="margin-top:12px">${IC.search}<input id="hAra" placeholder="Malzeme adı ya da JD kodu ara" value="${esc(D.hara)}" autocomplete="off"></div>
+      <div id="hListe"></div>
+      <button class="tus3 t-b" id="hYedek">⤓ Hafızayı yedekle (mail ile gönder)</button>
+      <button class="tus3 t-n" id="hYukle">⤒ Yedekten yükle</button>
+      <div class="sm" style="margin:8px 4px 24px">Yedek tek bir dosyadır. Telefon değişirse ya da Safari verileri silinirse, maildeki dosyayı Dosyalar'a kaydedip "Yedekten yükle" ile geri getirebilirsin. Yüklenen yedek mevcut hafızaya eklenir, hiçbir şey silinmez.</div>`;
+    $('ayGeri').onclick = () => { ayarGeri(); ciz3(); };
+    const ciz = () => {
+      const q = D.hara.trim(), sq = SK.sik(q), B = q ? L.filter(k => [k.jd, k.leo].concat(k.adlar).some(a => SK.sik(a).includes(sq))) : L;
+      $('hListe').innerHTML = B.slice(0, 60).map(k => `<div class="kk" style="cursor:default"><div class="ket"><span class="e3 ejd">JD ${isaretle(k.jd, q)}</span></div>
+        ${k.leo ? `<div class="hbas">LEO'daki adı</div><div class="kad">${isaretle(k.leo, q)}</div>` : ''}
+        ${k.adlar.length ? `<div class="hbas">Formlarda yazılan adlar</div><div>${k.adlar.map(a => `<span class="e3 ead">${isaretle(a, q)}</span>`).join('')}</div>` : ''}</div>`).join('')
+        + (B.length > 60 ? `<div class="sm" style="text-align:center;margin:6px 0 12px">ve ${B.length - 60} malzeme daha; aramayı daralt.</div>` : '')
+        + (!B.length ? `<div class="gr"><div class="cl sm">${L.length ? 'Bulunamadı.' : 'Henüz boş. İstek formlarını ve LEO listesini yükledikçe dolar.'}</div></div>` : '');
+    };
+    $('hAra').oninput = e => { D.hara = e.target.value; ciz(); };
+    ciz();
+    $('hYedek').onclick = () => {
+      const f = new File([JSON.stringify(Object.assign({ tur: 'siparis-kontrol-hafiza', surum: SURUM }, hafiza))], 'Malzeme_Hafizasi_' + tarih() + '.json', { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Malzeme hafızası ' + tarih() }).catch(e => { if (e.name !== 'AbortError') toast('Paylaşım açılamadı.'); });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Yedek dosyası indirildi.'); }
+    };
+    $('hYukle').onclick = () => $('fHafiza').click();
+  }
+  $('fHafiza').onchange = e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    f.text().then(t => {
+      const y = JSON.parse(t);
+      if (!y || y.tur !== 'siparis-kontrol-hafiza' || !y.kayitlar) throw new Error();
+      let n = 0;
+      for (const id in y.kayitlar) if (!hafiza.kayitlar[id]) { hafiza.kayitlar[id] = y.kayitlar[id]; n++; }
+      Object.assign(hafiza.dogru, y.dogru || {});
+      hafizaKaydet(); hesapla(); toast(n ? 'Yedek yüklendi (' + n + ' liste eklendi).' : 'Bu yedekteki her şey zaten hafızada.');
+    }).catch(() => toast('Bu dosya bir hafıza yedeği değil.'));
+  };
 
   cizHepsi();
 
