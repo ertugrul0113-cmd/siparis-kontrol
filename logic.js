@@ -193,7 +193,7 @@
         if (ad) koy(jd ? 'K:' + jd : adAnahtar(ad), ad, { taraf: 'f', jd: jd || '', okunamadi: !!k.okunamadi, miktarHam: k.miktarHam || '', miktar: k.miktar, birim: k.birim, birimHam: k.birimHam, bolum: formBolumu(f, k), form: f.no, satir: k.satir, elle: !!k.elle });
       }
     }
-    for (const k of siparis || []) koy(k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod });
+    for (const k of siparis || []) koy(k.jd ? 'K:' + k.jd : k.kod ? 'L:' + k.kod : adAnahtar(k.ad), k.ad, { taraf: 's', miktar: k.miktar, birim: '', bolum: 'LEO siparişi', kod: k.kod, jd: k.jd || '' });
     // Kodsuz satır ya da LEO satırının adı, tek bir JD malzemesinin formdaki adıyla harfi harfine aynıysa
     // (büyük-küçük harf, boşluk, Türkçe harf farkı hariç) sormadan o malzemeye bağlanır ("Ayır" denmediyse).
     const hepsi = [...G.values()], jdGrup = hepsi.filter(grupKodlu);
@@ -321,7 +321,7 @@
       birimler, formBirimleri, karisik: false, toplam: birimler.reduce((t, b) => t + b.toplam, 0),
       parcalar: f.map(x => ({ bolum: x.bolum, miktar: x.miktar, birim: x.birim, ad: x.ad, okunamadi: x.okunamadi, miktarHam: x.miktarHam, form: x.form, satir: x.satir, elle: x.elle })),
       okunamayan: f.filter(x => x.okunamadi).length,
-      siparis: s.map(x => ({ ad: x.ad, kod: x.kod, miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
+      siparis: s.map(x => ({ ad: x.ad, kod: x.kod, jd: x.jd || '', miktar: x.miktar })), sToplam: s.reduce((t, x) => t + x.miktar, 0)
     };
   }
 
@@ -352,7 +352,9 @@
   }
 
   // ---------- LEO sipariş çıktısı ----------
-  // Sütunlar: Kod | Ürün ismi | Adet (başlık adları farklı yazılmış olabilir). Bölüm ve birim yok.
+  // Sütunlar: LEO Kodu | JD Kodu | Ürün ismi | Adet/Miktar (başlık adları farklı yazılmış olabilir). Bölüm ve birim yok.
+  // 0.14 (kullanıcı kararı): LEO listesinde JD kodu varsa karşılaştırma JD koduyla yapılır (anahtar "K:jd", sormadan).
+  // JD kodu boş satır eskisi gibi LEO kodu / adla eşleşir.
   function siparisOku(satirlar) {
     let s = null; const kalemler = [];
     for (let r = 0; r < satirlar.length; r++) {
@@ -361,16 +363,20 @@
         const t = row.map(sik), b = {};
         t.forEach((x, i) => {
           if (!x) return;
-          if (b.kod == null && /KOD|^NO$|MLZNO/.test(x)) b.kod = i;
-          else if (b.ad == null && /ISIM|ISMI|TANIM|ADI$|^AD$|URUN|MALZEME/.test(x)) b.ad = i;
-          else if (b.miktar == null && /ADET|MIKTAR/.test(x)) b.miktar = i;
+          if (b.jd == null && /JD/.test(x)) b.jd = i;
+          else if (b.kod == null && /LEO/.test(x)) b.kod = i;
+          else if (b.ad == null && /ISIM|ISMI|TANIM|ADI$|^AD$|URUN|MALZEMEADI|MALZEMECINSI/.test(x) && !/KOD/.test(x)) b.ad = i;
+          else if (b.kod == null && /KOD|^NO$|MLZNO/.test(x)) b.kod = i;
+          else if (b.ad == null && /MALZEME/.test(x)) b.ad = i;
+          else if (b.miktar == null && MIK(x)) b.miktar = i;
         });
-        if (b.ad != null && b.miktar != null) s = b;
+        if ((b.ad != null || b.jd != null) && b.miktar != null) s = b;
         continue;
       }
-      const ad = String(row[s.ad] == null ? '' : row[s.ad]).trim(), m = sayi(row[s.miktar]);
-      if (!ad || isNaN(m)) continue;
-      kalemler.push({ kod: s.kod == null ? '' : String(row[s.kod] == null ? '' : row[s.kod]).trim(), ad, miktar: m, satir: r + 1 });
+      const al = i => (i == null || row[i] == null ? '' : row[i]);
+      const jd = kod(al(s.jd)), ad = String(al(s.ad)).trim() || (jd ? 'JD ' + jd : ''), mo = miktarOku(al(s.miktar));
+      if (!ad || mo.okunamadi) continue;
+      kalemler.push({ kod: String(al(s.kod)).trim(), jd, ad, miktar: mo.m, satir: row.satirNo || r + 1 });
     }
     if (!s) throw new Error('Sipariş dosyasında "Ürün ismi" ve "Adet" başlıkları bulunamadı.');
     if (!kalemler.length) throw new Error('Sipariş dosyasında okunabilen satır yok.');

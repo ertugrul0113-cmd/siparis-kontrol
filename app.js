@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const SURUM = '0.13 · 11.12.2026';
+  const SURUM = '0.14 · 11.12.2026';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const IC = {
@@ -182,7 +182,7 @@
       ${D.yukleniyor === 'sip' ? yuk : D.sip ? dosya(D.sipDosya, D.sip.length + ' satır', 'sipKaldir', 'Kaldır') : ''}
       <div class="cl tp xl" id="sipSec">${IC.table}<span class="f1">Excel seç</span>${IC.chev}</div>
       <div class="cl tp ft" id="sipFoto">${IC.cam}<span class="f1">Fotoğraf çek</span>${IC.chev}</div></div>
-      <div class="sm" style="margin:8px 16px">Siparişi LEO'da açtıktan sonra çıktısını (Kod · Ürün ismi · Adet) yükle. Kontrol sekmesinde formlarla karşılaştırılır.</div>
+      <div class="sm" style="margin:8px 16px">Siparişi LEO'da açtıktan sonra listesini (LEO kodu · JD kodu · Ürün adı · Miktar) yükle. Kontrol sekmesinde formlarla JD koduna göre karşılaştırılır.</div>
       <div class="sha">Geçmiş (${G.length})</div>
       <div class="gr">${G.map(k => `<div class="cl tp" data-gc="${k.id}"><div class="f1">${ayYaz(k.zaman)}${k.id === D.kayitId ? ' <span class="ip i-b">Açık</span>' : ''}<div class="sm">${zamanYaz(k.zaman)} · ${esc(k.formDosya)}${k.sip ? ' · LEO siparişi ✓' : ''}</div></div><button class="sil" data-gs="${k.id}">Sil</button></div>`).join('') || '<div class="cl sm">Henüz kayıt yok. Yüklediğin formlar burada tarihiyle saklanır.</div>'}</div>`;
     $('excelSec').onclick = () => $('fForm').click();
@@ -428,7 +428,7 @@
       <div class="sm">${r.jd ? 'JD kodu ' + esc(r.jd) : r.parcalar.length ? 'Formda JD kodu yazılmamış' : ''}</div>
       <div class="sm" style="margin-top:4px">${ACK[r.durum]}</div>
       <div class="sha" style="margin-left:2px">LEO siparişi</div>
-      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod ? '<div class="sm">LEO kodu ' + esc(x.kod) + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
+      <div class="gr">${r.siparis.map(x => `<div class="cl" style="font-size:15px"><div class="f1">${esc(x.ad)}${x.kod || x.jd ? '<div class="sm">' + [x.jd ? 'JD ' + esc(x.jd) : '', x.kod ? 'LEO kodu ' + esc(x.kod) : ''].filter(Boolean).join(' · ') + '</div>' : ''}</div><span>${x.miktar}</span></div>`).join('') || '<div class="cl sm">Siparişte yok</div>'}
       ${r.siparis.length > 1 ? `<div class="cl" style="font-weight:600"><span class="f1">Toplam</span><span>${r.sToplam}</span></div>` : ''}</div>
       <div class="sha" style="margin-left:2px">İstek formları</div>
       <div class="gr">${r.parcalar.map(p => `<div class="cl" style="font-size:15px"><div class="f1">${esc(p.bolum)}<div class="sm">${esc(p.ad)}</div></div>${parcaMiktar(p)}</div>`).join('') || '<div class="cl sm">Hiçbir formda yok</div>'}
